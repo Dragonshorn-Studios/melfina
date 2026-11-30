@@ -7,9 +7,9 @@ use Illuminate\Support\Facades\Schema;
 return new class extends Migration
 {
     /**
-     * Untrusted display hint for which runtime an agent lives on
-     * (e.g. grok-bot, imppost). Channel is derived from this, not
-     * stored. Optional so #108 registration can fill it later.
+     * Owner-set closed platform: grok-bot or other. Channel is derived
+     * from this (local / imppost / unknown), never stored. Null until
+     * the owner picks one — never treated as local.
      */
     public function up(): void
     {

@@ -4,7 +4,6 @@ namespace App\Mcp\Tools;
 
 use App\Mcp\Concerns\ResolvesAgent;
 use App\Models\AgentGroup;
-use App\Support\AgentReachability;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\JsonSchema\Types\Type;
 use Laravel\Mcp\Request;
@@ -28,7 +27,7 @@ class ListMyGroups extends Tool
             ->orderBy('name')
             ->get(['agent_groups.id', 'agent_groups.name'])
             ->map(fn (AgentGroup $group): array => [
-                'name' => AgentReachability::displayText($group->name),
+                'name' => $group->name,
             ])
             ->values()
             ->all();

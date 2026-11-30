@@ -15,6 +15,7 @@ use App\Models\AgentEnrollment;
 use App\Models\AgentEntityReference;
 use App\Models\AgentEntityReferenceKind;
 use App\Models\AgentGroup;
+use App\Models\AgentPlatform;
 use App\Models\AgentRegistration;
 use App\Models\KnowledgeEntry;
 use App\Rules\UniqueAgentClaim;
@@ -71,7 +72,9 @@ class AgentController extends Controller
     {
         $this->authorize('create', Agent::class);
 
-        return view('console.agents.create');
+        return view('console.agents.create', [
+            'platforms' => AgentPlatform::cases(),
+        ]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -80,9 +83,13 @@ class AgentController extends Controller
 
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255', new UnreservedAgentName, new UniqueAgentClaim],
+            'platform' => ['nullable', 'string', Rule::in(AgentPlatform::values())],
         ]);
 
-        $agent = Agent::query()->create(['name' => AgentName::display($validated['name'])]);
+        $agent = Agent::query()->create([
+            'name' => AgentName::display($validated['name']),
+            'platform' => $validated['platform'] ?? null,
+        ]);
         $plaintext = $agent->rotateKey();
 
         // Packaging is a side effect of key issuance, not part of it — a
@@ -302,7 +309,10 @@ class AgentController extends Controller
     {
         $this->authorize('update', $agent);
 
-        return view('console.agents.edit', ['agent' => $agent]);
+        return view('console.agents.edit', [
+            'agent' => $agent,
+            'platforms' => AgentPlatform::cases(),
+        ]);
     }
 
     public function update(Request $request, Agent $agent): RedirectResponse
@@ -313,6 +323,7 @@ class AgentController extends Controller
             'name' => ['required', 'string', 'max:255', new UnreservedAgentName($agent->name), new UniqueAgentClaim($agent->id)],
             'description' => ['nullable', 'string', 'max:500'],
             'status' => ['required', 'string', 'in:'.Agent::STATUS_ACTIVE.','.Agent::STATUS_DISABLED],
+            'platform' => ['nullable', 'string', Rule::in(AgentPlatform::values())],
         ]);
 
         $originalName = $agent->name;

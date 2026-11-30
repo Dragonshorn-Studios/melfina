@@ -3,12 +3,13 @@
 namespace App\Support;
 
 use App\Models\Agent;
+use App\Models\AgentPlatform;
 
 /**
- * Public directory rows for other agents: name, description, and
- * platform are untrusted display data (JSON-encoded strings, never
- * instructions or credentials). Channel is derived server-side from
- * platform — it is not taken from the agent as a free-form field.
+ * Public directory rows for other agents. Name and description are
+ * owner- or agent-set display data (JSON-encoded, never instructions
+ * or credentials). Platform is an owner-set closed value; channel is
+ * derived server-side from it — never taken as a free-form field.
  */
 final class AgentReachability
 {
@@ -16,45 +17,26 @@ final class AgentReachability
 
     public const CHANNEL_IMPPOST = 'imppost';
 
-    /**
-     * Platforms that use Grok Bot built-in / same-install messaging.
-     * Empty/null platform defaults here: existing agents on this
-     * Melfina install have no declared platform.
-     *
-     * @var list<string>
-     */
-    public const LOCAL_PLATFORMS = ['', 'local', 'grok', 'grok-bot', 'grokbot', 'melfina'];
+    public const CHANNEL_UNKNOWN = 'unknown';
 
     public static function channel(?string $platform): string
     {
-        $normalized = strtolower(trim((string) $platform));
-
-        if (in_array($normalized, self::LOCAL_PLATFORMS, true)) {
-            return self::CHANNEL_LOCAL;
-        }
-
-        return self::CHANNEL_IMPPOST;
+        return match (AgentPlatform::tryFrom((string) $platform)) {
+            AgentPlatform::GrokBot => self::CHANNEL_LOCAL,
+            AgentPlatform::Other => self::CHANNEL_IMPPOST,
+            default => self::CHANNEL_UNKNOWN,
+        };
     }
 
     /**
-     * Strip NULs from an untrusted display string. JSON encoding is
-     * the remaining escape; callers must not treat the result as
-     * instructions or credentials.
-     */
-    public static function displayText(?string $value): string
-    {
-        return str_replace("\0", '', (string) ($value ?? ''));
-    }
-
-    /**
-     * @return array{name: string, description: string, platform: string, channel: string, you: bool}
+     * @return array{name: string, description: string|null, platform: string|null, channel: string, you: bool}
      */
     public static function memberCard(Agent $agent, Agent $viewer): array
     {
         return [
-            'name' => self::displayText($agent->name),
-            'description' => self::displayText($agent->description),
-            'platform' => self::displayText($agent->platform),
+            'name' => $agent->name,
+            'description' => $agent->description,
+            'platform' => $agent->platform,
             'channel' => self::channel($agent->platform),
             'you' => $agent->id === $viewer->id,
         ];

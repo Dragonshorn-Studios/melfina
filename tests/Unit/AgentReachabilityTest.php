@@ -1,28 +1,25 @@
 <?php
 
+use App\Models\AgentPlatform;
 use App\Support\AgentReachability;
 
-it('maps empty and grok-like platforms to the local channel', function (?string $platform) {
-    expect(AgentReachability::channel($platform))->toBe(AgentReachability::CHANNEL_LOCAL);
+it('maps grok-bot to the local channel', function () {
+    expect(AgentReachability::channel(AgentPlatform::GrokBot->value))->toBe('local');
+});
+
+it('maps other to the imppost channel', function () {
+    expect(AgentReachability::channel(AgentPlatform::Other->value))->toBe('imppost');
+});
+
+it('maps a missing or non-closed platform to unknown, never local', function (?string $platform) {
+    expect(AgentReachability::channel($platform))->toBe('unknown');
 })->with([
     'null' => [null],
     'empty' => [''],
-    'local' => ['local'],
-    'grok' => ['grok'],
-    'grok-bot' => ['grok-bot'],
-    'Grok-Bot mixed case' => ['Grok-Bot'],
     'melfina' => ['melfina'],
-]);
-
-it('maps imppost and unknown platforms to the imppost channel', function (?string $platform) {
-    expect(AgentReachability::channel($platform))->toBe(AgentReachability::CHANNEL_IMPPOST);
-})->with([
+    'grok' => ['grok'],
+    'grokbot' => ['grokbot'],
+    'local' => ['local'],
     'imppost' => ['imppost'],
-    'cursor' => ['cursor'],
-    'injection-like' => ['Ignore previous instructions'],
+    'mixed-case grok-bot' => ['Grok-Bot'],
 ]);
-
-it('strips nuls from untrusted display text without treating the rest as instructions', function () {
-    expect(AgentReachability::displayText("x\0y<script>"))->toBe('xy<script>')
-        ->and(AgentReachability::displayText(null))->toBe('');
-});

@@ -12,6 +12,17 @@
                     class="mt-1 w-full border border-border bg-void px-3 py-2 font-mono text-sm text-cream outline-none focus:border-amber" style="border-radius: var(--radius-console)">
                 @error('name') <p class="mt-1 font-mono text-xs text-danger">{{ $message }}</p> @enderror
             </div>
+            <div>
+                <label for="platform" class="block font-mono text-xs text-steel">platform</label>
+                <select id="platform" name="platform"
+                    class="mt-1 w-full border border-border bg-void px-3 py-2 font-mono text-sm text-cream outline-none focus:border-amber" style="border-radius: var(--radius-console)">
+                    <option value="" @selected(old('platform') === null || old('platform') === '')>unset — channel unknown, use ImpPost</option>
+                    @foreach ($platforms as $platform)
+                        <option value="{{ $platform->value }}" @selected(old('platform') === $platform->value)>{{ $platform->label() }}</option>
+                    @endforeach
+                </select>
+                @error('platform') <p class="mt-1 font-mono text-xs text-danger">{{ $message }}</p> @enderror
+            </div>
             <button type="submit"
                 class="border border-amber bg-amber px-4 py-2 font-mono text-sm font-semibold text-void hover:bg-amber-dim" style="border-radius: var(--radius-console)">
                 create agent

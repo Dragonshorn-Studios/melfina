@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Agent;
+use App\Models\AgentPlatform;
 use App\Models\User;
 use App\Support\AgentName;
 
@@ -146,6 +147,116 @@ it('refuses creating an agent whose folded name collides', function (string $var
     'fullwidth-m' => ["\u{FF2D}iyu"],
     'cyrillic-i' => ["M\u{0456}yu"],
 ]);
+
+it('stores the owner-chosen platform on create', function () {
+    $this->actingAs($this->owner)
+        ->post(route('console.agents.store'), [
+            'name' => 'nav-brain',
+            'platform' => AgentPlatform::GrokBot->value,
+        ])
+        ->assertRedirect();
+
+    expect(Agent::sole()->platform)->toBe(AgentPlatform::GrokBot->value);
+});
+
+it('leaves platform unset when the owner skips it', function () {
+    $this->actingAs($this->owner)
+        ->post(route('console.agents.store'), ['name' => 'nav-brain'])
+        ->assertRedirect();
+
+    expect(Agent::sole()->platform)->toBeNull();
+});
+
+it('rejects a platform outside the closed set on create', function (string $platform) {
+    $this->actingAs($this->owner)
+        ->post(route('console.agents.store'), [
+            'name' => 'nav-brain',
+            'platform' => $platform,
+        ])
+        ->assertSessionHasErrors('platform');
+
+    expect(Agent::query()->count())->toBe(0);
+})->with([
+    'imppost' => ['imppost'],
+    'melfina' => ['melfina'],
+    'grok' => ['grok'],
+    'grokbot' => ['grokbot'],
+    'local' => ['local'],
+]);
+
+it('lets the owner set and clear platform on edit', function () {
+    $agent = Agent::factory()->create(['name' => 'nav']);
+
+    $this->actingAs($this->owner)
+        ->put(route('console.agents.update', $agent), [
+            'name' => $agent->name,
+            'status' => Agent::STATUS_ACTIVE,
+            'platform' => AgentPlatform::Other->value,
+        ])
+        ->assertRedirect(route('console.agents.show', $agent));
+
+    expect($agent->refresh()->platform)->toBe(AgentPlatform::Other->value);
+
+    $this->actingAs($this->owner)
+        ->put(route('console.agents.update', $agent), [
+            'name' => $agent->name,
+            'status' => Agent::STATUS_ACTIVE,
+            'platform' => '',
+        ])
+        ->assertRedirect(route('console.agents.show', $agent));
+
+    expect($agent->refresh()->platform)->toBeNull();
+});
+
+it('preserves platform when an edit omits it', function () {
+    $agent = Agent::factory()->create(['platform' => AgentPlatform::GrokBot->value]);
+
+    $this->actingAs($this->owner)
+        ->put(route('console.agents.update', $agent), [
+            'name' => 'renamed',
+            'status' => Agent::STATUS_ACTIVE,
+        ])
+        ->assertRedirect(route('console.agents.show', $agent));
+
+    expect($agent->refresh()->platform)->toBe(AgentPlatform::GrokBot->value)
+        ->and($agent->name)->toBe('renamed');
+});
+
+it('rejects a platform outside the closed set on edit', function () {
+    $agent = Agent::factory()->create(['platform' => AgentPlatform::GrokBot->value]);
+
+    $this->actingAs($this->owner)
+        ->put(route('console.agents.update', $agent), [
+            'name' => $agent->name,
+            'status' => Agent::STATUS_ACTIVE,
+            'platform' => 'imppost',
+        ])
+        ->assertSessionHasErrors('platform');
+
+    expect($agent->refresh()->platform)->toBe(AgentPlatform::GrokBot->value);
+});
+
+it('renders a platform select on create, edit, and show', function () {
+    $agent = Agent::factory()->create(['platform' => AgentPlatform::GrokBot->value]);
+
+    $this->actingAs($this->owner)
+        ->get(route('console.agents.create'))
+        ->assertOk()
+        ->assertSee('name="platform"', false)
+        ->assertSee('value="grok-bot"', false)
+        ->assertSee('value="other"', false);
+
+    $this->actingAs($this->owner)
+        ->get(route('console.agents.edit', $agent))
+        ->assertOk()
+        ->assertSee('name="platform"', false)
+        ->assertSee('value="grok-bot"', false);
+
+    $this->actingAs($this->owner)
+        ->get(route('console.agents.show', $agent))
+        ->assertOk()
+        ->assertSee('grok-bot');
+});
 
 it('blocks guests and non-owners from agent routes', function () {
     $agent = Agent::factory()->create();
