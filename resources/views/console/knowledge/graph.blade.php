@@ -1,27 +1,26 @@
 <x-console-layout :title="'Knowledge graph'" :wide="true">
-    <x-console-panel class="kg-panel p-0">
-        <div class="kg-header">
-            <x-page-header eyebrow="KNOWLEDGE" title="Constellation">
-                <x-slot:subtitle>Explore the graph first; inspect and edit only what you select.</x-slot:subtitle>
-            </x-page-header>
-            <div class="flex items-center gap-2 font-mono text-xs">
-                <a href="{{ route('console.knowledge.index') }}" class="border border-transparent px-3 py-1.5 text-steel hover:border-border hover:text-cream" style="border-radius: var(--radius-console)">entries</a>
-                <span class="border border-amber bg-void px-3 py-1.5 text-amber" style="border-radius: var(--radius-console)">graph</span>
-                <button id="kg-refresh" type="button" class="border border-transparent px-3 py-1.5 text-steel hover:border-border hover:text-cream" style="border-radius: var(--radius-console)" title="Reload the graph from the server">refresh</button>
-            </div>
-        </div>
+    <div class="kg-mobile-unsupported" role="status">
+        <p class="kg-sidebar-label">KNOWLEDGE GRAPH</p>
+        <p>The constellation explorer needs a desktop viewport. Open this page on a larger screen to pan, search, and inspect the graph.</p>
+    </div>
 
-        @if (session('status'))
-            <p class="border-b border-border px-4 py-2 font-mono text-xs text-amber">{{ session('status') }}</p>
-        @endif
-        @error('link')
-            <p class="border-b border-border px-4 py-2 font-mono text-xs text-danger">{{ $message }}</p>
-        @enderror
-
-        <div class="kg-shell">
+    <div class="kg-shell">
             <div id="knowledge-graph" class="kg-stage"
                 data-focus="{{ $focusId ?? '' }}"
                 data-link="{{ $linkId ?? '' }}">
+                @if (session('status'))
+                    <p class="kg-flash text-amber">{{ session('status') }}</p>
+                @endif
+                @error('link')
+                    <p class="kg-flash text-danger">{{ $message }}</p>
+                @enderror
+
+                <div class="kg-actions">
+                    <a href="{{ route('console.knowledge.index') }}">entries</a>
+                    <span aria-current="page">graph</span>
+                    <button id="kg-refresh" type="button" title="Reload the graph from the server">refresh</button>
+                </div>
+
                 <svg class="kg-svg" viewBox="0 0 1200 760" preserveAspectRatio="none" role="group" aria-label="Knowledge constellation" tabindex="0"></svg>
 
                 <div class="kg-toolbar">
@@ -206,5 +205,4 @@
         </datalist>
 
         <script type="application/json" id="kg-data">@json($snapshot)</script>
-    </x-console-panel>
 </x-console-layout>

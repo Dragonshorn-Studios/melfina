@@ -313,30 +313,14 @@ pre {
     height: calc(100vh - 54px);
     max-width: none;
     overflow: hidden;
-    padding: 20px 24px 24px;
+    padding: 0;
     width: 100%;
-}
-
-.kg-panel {
-    display: flex;
-    flex-direction: column;
-    height: 100%;
-    overflow: hidden;
-}
-
-.kg-header {
-    align-items: center;
-    border-bottom: 1px solid var(--color-border);
-    display: flex;
-    gap: 16px;
-    justify-content: space-between;
-    padding: 12px 16px;
 }
 
 .kg-shell {
     display: grid;
-    flex: 1;
     grid-template-columns: minmax(0, 1fr) 340px;
+    height: 100%;
     min-height: 0;
 }
 
@@ -413,6 +397,59 @@ pre {
     font-size: 10px;
     padding: 8px 9px;
     white-space: nowrap;
+}
+
+.kg-actions {
+    align-items: center;
+    display: flex;
+    gap: 6px;
+    position: absolute;
+    right: 14px;
+    top: 14px;
+    z-index: 2;
+}
+
+.kg-actions a,
+.kg-actions span,
+.kg-actions button {
+    background: color-mix(in srgb, var(--color-panel) 86%, var(--color-void));
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-console);
+    color: var(--color-steel);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    padding: 7px 9px;
+}
+
+.kg-actions span {
+    border-color: var(--color-amber);
+    color: var(--color-amber);
+}
+
+.kg-actions a:hover,
+.kg-actions button:hover,
+.kg-actions a:focus-visible,
+.kg-actions button:focus-visible {
+    border-color: var(--color-amber);
+    color: var(--color-cream);
+    outline: none;
+}
+
+.kg-flash {
+    background: color-mix(in srgb, var(--color-panel) 90%, var(--color-void));
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-console);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    left: 14px;
+    padding: 8px 10px;
+    position: absolute;
+    top: 66px;
+    z-index: 3;
+}
+
+.kg-mobile-unsupported {
+    display: none;
 }
 
 .kg-controls {
@@ -695,30 +732,29 @@ pre {
 
 @media (max-width: 960px) {
     .console-content--wide {
-        height: auto;
-        overflow: visible;
-        padding: 12px;
-    }
-
-    .kg-panel {
-        height: auto;
+        height: calc(100vh - 54px);
+        overflow: hidden;
+        padding: 0;
     }
 
     .kg-shell {
-        grid-template-columns: 1fr;
-        height: auto;
-        min-height: 0;
+        display: none;
     }
 
-    .kg-stage {
-        height: 62vh;
-        min-height: 480px;
+    .kg-mobile-unsupported {
+        align-content: center;
+        color: var(--color-steel);
+        display: grid;
+        gap: 12px;
+        height: 100%;
+        justify-items: center;
+        line-height: 1.5;
+        padding: 32px;
+        text-align: center;
     }
 
-    .kg-sidebar {
-        border-left: 0;
-        border-top: 1px solid var(--color-border);
-        max-height: none;
+    .kg-mobile-unsupported p:last-child {
+        max-width: 34rem;
     }
 }
 
