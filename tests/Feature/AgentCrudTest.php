@@ -3,7 +3,10 @@
 use App\Models\Agent;
 use App\Models\AgentPlatform;
 use App\Models\User;
+use App\Rules\UniqueAgentClaim;
+use App\Rules\UnreservedAgentName;
 use App\Support\AgentName;
+use Illuminate\Support\Facades\DB;
 
 beforeEach(function () {
     $this->owner = User::factory()->owner()->create();
@@ -128,6 +131,101 @@ it('lets the owner edit only the description of a legacy spaced name', function 
 
     expect($agent->fresh()->name)->toBe('Imp Pilnowacz Impów')
         ->and($agent->fresh()->description)->toBe('guards the door');
+});
+
+it('lets the owner edit a description of a backfill-suffixed name_key', function () {
+    $kept = Agent::factory()->create(['name' => 'Miyu']);
+    $dup = Agent::factory()->create(['name' => 'other']);
+
+    DB::table('agents')->where('id', $dup->id)->update([
+        'name' => 'miyu',
+        'name_key' => 'miyu-'.$dup->id,
+    ]);
+
+    $this->actingAs($this->owner)
+        ->put(route('console.agents.update', $dup->fresh()), [
+            'name' => 'miyu',
+            'description' => 'legacy twin',
+            'status' => 'active',
+        ])
+        ->assertSessionHasNoErrors();
+
+    expect($dup->fresh()->name)->toBe('miyu')
+        ->and($dup->fresh()->description)->toBe('legacy twin')
+        ->and($kept->fresh()->name)->toBe('Miyu');
+});
+
+it('rejects creating an agent whose case-fold exceeds the name_key column', function () {
+    $this->actingAs($this->owner)
+        ->post(route('console.agents.store'), ['name' => str_repeat('İ', AgentName::MAX_LENGTH)])
+        ->assertSessionHasErrors('name');
+
+    expect(Agent::count())->toBe(0);
+});
+
+it('reports a validation error when UniqueAgentClaim cannot fold a name', function () {
+    $validator = validator(
+        ['name' => str_repeat('İ', AgentName::MAX_LENGTH)],
+        ['name' => [new UniqueAgentClaim]],
+    );
+
+    expect($validator->fails())->toBeTrue()
+        ->and($validator->errors()->first('name'))->toContain('not allowed');
+});
+
+it('reports a validation error for invalid UTF-8 in a name', function () {
+    $this->actingAs($this->owner)
+        ->post(route('console.agents.store'), ['name' => "ab\xFF"])
+        ->assertSessionHasErrors('name');
+
+    expect(Agent::count())->toBe(0);
+});
+
+it('reports a validation error when updating an agent with invalid UTF-8', function () {
+    $agent = Agent::factory()->create(['name' => 'Miyu']);
+
+    $this->actingAs($this->owner)
+        ->from(route('console.agents.edit', $agent))
+        ->put(route('console.agents.update', $agent), [
+            'name' => "ab\xFF",
+            'status' => 'active',
+        ])
+        ->assertSessionHasErrors('name');
+
+    expect($agent->fresh()->name)->toBe('Miyu');
+});
+
+it('reports a validation error when name rules are given invalid UTF-8', function () {
+    $bytes = "ab\xFF";
+
+    $claim = validator(['name' => $bytes], ['name' => [new UniqueAgentClaim]]);
+    $unreserved = validator(['name' => $bytes], ['name' => [new UnreservedAgentName('Miyu')]]);
+
+    expect($claim->fails())->toBeTrue()
+        ->and($claim->errors()->first('name'))->toContain('not allowed')
+        ->and($unreserved->fails())->toBeTrue()
+        ->and($unreserved->errors()->first('name'))->toContain('not allowed');
+});
+
+it('refuses renaming a backfill twin onto the canonical name', function () {
+    $kept = Agent::factory()->create(['name' => 'Miyu']);
+    $dup = Agent::factory()->create(['name' => 'other']);
+
+    DB::table('agents')->where('id', $dup->id)->update([
+        'name' => 'miyu',
+        'name_key' => 'miyu-'.$dup->id,
+    ]);
+
+    $this->actingAs($this->owner)
+        ->put(route('console.agents.update', $dup->fresh()), [
+            'name' => 'MIYU',
+            'description' => 'try steal',
+            'status' => 'active',
+        ])
+        ->assertSessionHasErrors('name');
+
+    expect($dup->fresh()->name)->toBe('miyu')
+        ->and($kept->fresh()->name)->toBe('Miyu');
 });
 
 it('refuses creating an agent whose folded name collides', function (string $variant) {

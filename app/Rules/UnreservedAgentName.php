@@ -27,16 +27,16 @@ class UnreservedAgentName implements ValidationRule
      */
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
-        // Description-only edits re-post the stored name. Skip the
-        // character whitelist when the fold matches so a legacy name
-        // (spaces, diacritics the old ASCII rule rejected) can still
-        // be saved. Uniqueness stays on name_key.
-        if ($this->existingName !== null
-            && AgentName::fold((string) $value) === AgentName::fold($this->existingName)) {
-            return;
-        }
-
         try {
+            // Description-only edits re-post the stored name. Skip the
+            // character whitelist when the fold matches so a legacy name
+            // (spaces, diacritics the old ASCII rule rejected) can still
+            // be saved. Uniqueness stays on name_key.
+            if ($this->existingName !== null
+                && AgentName::fold((string) $value) === AgentName::fold($this->existingName)) {
+                return;
+            }
+
             $display = AgentName::display((string) $value);
         } catch (InvalidArgumentException $e) {
             $fail($e->getMessage());

@@ -309,6 +309,26 @@ it('enforces length limits on name, description, and persona', function () {
     expect(AgentRegistration::count())->toBe(0);
 });
 
+it('rejects a name that expands past the column length under NFKC', function () {
+    $result = ($this->mcpJson)('request_registration', [
+        'name' => str_repeat("\u{FB03}", AgentRegistration::NAME_MAX),
+        'description' => 'n',
+    ]);
+
+    expect($result['isError'] ?? false)->toBeTrue()
+        ->and(AgentRegistration::count())->toBe(0);
+});
+
+it('rejects a name whose case-fold exceeds the name_key column', function () {
+    $result = ($this->mcpJson)('request_registration', [
+        'name' => str_repeat('İ', AgentRegistration::NAME_MAX),
+        'description' => 'n',
+    ]);
+
+    expect($result['isError'] ?? false)->toBeTrue()
+        ->and(AgentRegistration::count())->toBe(0);
+});
+
 it('stores a multi-byte persona at the character contract', function () {
     // 17_000 4-byte characters is 68 KB — over MySQL TEXT (64 KB) and
     // under PERSONA_MAX. SQLite ignores the old TEXT limit; MySQL CI
@@ -577,6 +597,22 @@ it('maps a unique-constraint race on accept to a name-exists error', function ()
     expect(fn () => $registration->accept())
         ->toThrow(InvalidArgumentException::class, 'An agent with this name already exists.');
     expect($registration->fresh()->isPending())->toBeTrue();
+});
+
+it('does not treat an unfoldable pending enrollment as a name collision', function () {
+    AgentEnrollment::create([
+        'remote_id' => 'sess-bad',
+        'name' => str_repeat('İ', AgentName::MAX_LENGTH),
+        'status' => AgentEnrollment::STATUS_PENDING,
+    ]);
+
+    $payload = ($this->mcpJson)('request_registration', [
+        'name' => 'newbot',
+        'description' => 'n',
+    ]);
+
+    expect($payload['status'] ?? null)->toBe('pending')
+        ->and(AgentRegistration::count())->toBe(1);
 });
 
 it('refuses submit when a pending enrollment already uses the name', function () {
