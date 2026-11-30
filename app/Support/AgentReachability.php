@@ -29,13 +29,13 @@ final class AgentReachability
     }
 
     /**
-     * @return array{name: string, description: string|null, platform: string|null, channel: string, you: bool}
+     * @return array{name: string, description: string, platform: string|null, channel: string, you: bool}
      */
     public static function memberCard(Agent $agent, Agent $viewer): array
     {
         return [
             'name' => $agent->name,
-            'description' => $agent->description,
+            'description' => $agent->description ?? '',
             'platform' => $agent->platform,
             'channel' => self::channel($agent->platform),
             'you' => $agent->id === $viewer->id,

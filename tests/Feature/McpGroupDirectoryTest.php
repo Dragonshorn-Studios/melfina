@@ -194,6 +194,22 @@ it('treats agent-supplied description as untrusted display data', function () {
         ->and(($this->toolJson)('list_my_groups')['groups'])->toBe([['name' => 'fleet']]);
 });
 
+it('emits an empty-string description when the agent has none', function () {
+    $peer = Agent::factory()->create(['name' => 'kuchcik']);
+    $group = AgentGroup::query()->create(['name' => 'fleet']);
+    $group->agents()->sync([$this->agent->id, $peer->id]);
+
+    $listed = collect(($this->toolJson)('list_agents')['agents'])->firstWhere('name', 'kuchcik');
+    $member = collect(($this->toolJson)('list_group_members', ['group' => 'fleet'])['members'])
+        ->firstWhere('name', 'kuchcik');
+
+    expect($peer->description)->toBeNull()
+        ->and($listed['description'])->toBe('')
+        ->and($member['description'])->toBe('')
+        ->and(json_encode($listed))->toContain('"description":""')
+        ->and(json_encode($listed))->not->toContain('"description":null');
+});
+
 it('includes platform and channel on list_agents', function () {
     Agent::factory()->create([
         'name' => 'kuchcik',
