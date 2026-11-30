@@ -8,7 +8,7 @@ RUN apt-get update \
         libsqlite3-dev \
         xz-utils \
         curl \
-    && install-php-extensions pdo_sqlite zip bcmath opcache \
+    && install-php-extensions pdo_sqlite zip bcmath opcache intl \
     && mv "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini" \
     && curl -fsSL https://nodejs.org/dist/v22.20.0/node-v22.20.0-linux-x64.tar.xz \
         | tar -xJ -C /usr/local --strip-components=1 \

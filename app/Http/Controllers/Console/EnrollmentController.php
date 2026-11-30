@@ -7,11 +7,13 @@ use App\Mcp\ToolCatalog;
 use App\Models\Agent;
 use App\Models\AgentEnrollment;
 use App\Rules\UnreservedAgentName;
+use App\Support\AgentName;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use InvalidArgumentException;
 
 /**
  * The owner decision over a self-enrollment report: accept binds the
@@ -40,11 +42,29 @@ class EnrollmentController extends Controller
             'scopes.*' => ['string', Rule::in($catalog->scopeChoices())],
         ]);
 
-        DB::transaction(function () use ($enrollment, $validated): void {
-            // A claimed name that already exists binds the enrollment to
-            // that brain — the owner sees the match in the accept list.
-            $agent = Agent::query()->where('name', $validated['name'])->first()
-                ?? Agent::query()->create(['name' => $validated['name']]);
+        try {
+            $display = AgentName::display($validated['name']);
+        } catch (InvalidArgumentException $e) {
+            throw ValidationException::withMessages([
+                'name' => $e->getMessage(),
+            ]);
+        }
+
+        $claim = AgentName::claim($display);
+
+        DB::transaction(function () use ($enrollment, $validated, $display, $claim): void {
+            // Bind only on a byte-identical stored name. SQL collation
+            // must not turn miyu into Miyu — a case/lookalike variant
+            // is a collision, not a silent attach.
+            $existing = Agent::query()->where('name_key', $claim)->first();
+
+            if ($existing !== null && $existing->name !== $display) {
+                throw ValidationException::withMessages([
+                    'name' => 'An agent with this name already exists.',
+                ]);
+            }
+
+            $agent = $existing ?? Agent::query()->create(['name' => $display]);
 
             $enrollment->accept($agent, $validated['scopes']);
         });

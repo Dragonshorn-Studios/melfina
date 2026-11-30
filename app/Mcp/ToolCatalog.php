@@ -49,6 +49,10 @@ class ToolCatalog
         'read_persona' => 'persona:read',
         'update_persona' => 'persona:write',
         'list_agents' => 'agents:read',
+        'list_my_groups' => 'agents:read',
+        'list_group_members' => 'agents:read',
+        'request_registration' => 'registration:write',
+        'get_registration_status' => 'registration:read',
         'list_message_recipients' => 'messages:read',
         'list_inbox' => 'messages:read',
         'list_sent_messages' => 'messages:read',
@@ -64,6 +68,18 @@ class ToolCatalog
     ];
 
     /**
+     * Tools an unregistered fleet caller may invoke without a resolved
+     * agent. These must never read agent context — a pending registration
+     * grants no persona, mailbox, files, or any other brain data.
+     *
+     * @var list<string>
+     */
+    private const OPEN_TOOLS = [
+        'request_registration',
+        'get_registration_status',
+    ];
+
+    /**
      * Tools whose successful text result is a JSON payload — the HTTP
      * adapter decodes `result` for these, so API consumers get objects
      * instead of JSON-encoded strings. Text tools (read_file,
@@ -75,6 +91,7 @@ class ToolCatalog
      */
     private const JSON_TOOLS = [
         'ack_message',
+        'get_registration_status',
         'knowledge_add_alias',
         'knowledge_connect',
         'knowledge_link_persona',
@@ -83,14 +100,17 @@ class ToolCatalog
         'knowledge_upsert',
         'list_agents',
         'list_files',
+        'list_group_members',
         'list_inbox',
         'read_file_binary',
         'list_message_recipients',
+        'list_my_groups',
         'list_sent_messages',
         'list_shared',
         'read_instructions',
         'read_message',
         'read_persona',
+        'request_registration',
         'send_message',
     ];
 
@@ -162,6 +182,31 @@ class ToolCatalog
     public function scopeFor(string $name): ?string
     {
         return self::SCOPES[$name] ?? null;
+    }
+
+    /**
+     * Whether this tool may run on a fleet key without a resolved agent.
+     */
+    public function allowsUnregisteredCaller(string $tool): bool
+    {
+        return in_array($tool, self::OPEN_TOOLS, true);
+    }
+
+    /**
+     * Hash of the current request's Bearer or Basic password, for
+     * per-credential rate-limit buckets. Plaintext never sits in the key.
+     */
+    public static function callerCredentialHash(): string
+    {
+        $request = request();
+        $token = $request->bearerToken();
+
+        if (! is_string($token) || $token === '') {
+            $password = $request->getPassword();
+            $token = is_string($password) ? $password : '';
+        }
+
+        return hash('sha256', $token);
     }
 
     /**

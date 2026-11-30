@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Mcp\ToolCatalog;
 use App\Models\Agent;
 use App\Models\McpTokenAgent;
 use App\Models\User;
@@ -29,6 +30,8 @@ use Symfony\Component\HttpFoundation\Response;
 class ResolveAgent
 {
     public const AGENT_KEY_HEADER = 'X-Melfina-Agent-Key';
+
+    public function __construct(private ToolCatalog $catalog) {}
 
     /**
      * Methods a fleet-key connection may call without a persona — the
@@ -120,6 +123,14 @@ class ResolveAgent
         // whichever agent name rode along on one request.
         $request->attributes->set('fleet', true);
 
+        // Self-registration tools are the one exception to "tools/call
+        // needs a persona": an unregistered caller has no agent yet, and
+        // the `name` argument is the name they want, not an existing
+        // persona. A pending request still grants no agent context.
+        if ($this->isOpenRegistrationCall($request)) {
+            return $next($request);
+        }
+
         $persona = $basicPersona ?? $request->header(self::AGENT_KEY_HEADER);
 
         if ($persona === null) {
@@ -155,6 +166,22 @@ class ResolveAgent
         }
 
         return $next($request);
+    }
+
+    /**
+     * `request_registration` / `get_registration_status` may run on a
+     * fleet key without a resolved agent. The `name` argument on those
+     * calls is the requested identity, not a claim on an existing brain.
+     */
+    private function isOpenRegistrationCall(Request $request): bool
+    {
+        if ($request->input('method') !== 'tools/call') {
+            return false;
+        }
+
+        $tool = $request->input('params.name');
+
+        return is_string($tool) && $this->catalog->allowsUnregisteredCaller($tool);
     }
 
     /**

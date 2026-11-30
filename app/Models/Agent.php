@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use App\Support\AgentName;
 use Database\Factories\AgentFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -15,15 +17,18 @@ use Illuminate\Support\Str;
 
 /**
  * @property string $name
+ * @property string $name_key
  * @property string $status
  * @property string|null $description
+ * @property string|null $platform
  * @property string|null $persona
  * @property int|null $main_person_entry_id
  * @property array<int, array{at: string, text: string}>|null $memories
  * @property string|null $key_hash
  * @property Carbon|null $key_issued_at
  */
-#[Fillable(['name', 'status', 'description', 'persona', 'main_person_entry_id', 'memories', 'key_hash', 'key_issued_at'])]
+#[Fillable(['name', 'status', 'description', 'platform', 'persona', 'main_person_entry_id', 'memories', 'key_hash', 'key_issued_at'])]
+#[Hidden(['key_hash'])]
 class Agent extends Model
 {
     /** @use HasFactory<AgentFactory> */
@@ -32,6 +37,17 @@ class Agent extends Model
     public const STATUS_ACTIVE = 'active';
 
     public const STATUS_DISABLED = 'disabled';
+
+    protected static function booted(): void
+    {
+        static::saving(function (Agent $agent): void {
+            if ($agent->isDirty('name') || $agent->name_key === null || $agent->name_key === '') {
+                // name_key uniqueness is the backstop for paths that skip
+                // validation (legacy names on description-only updates).
+                $agent->name_key = AgentName::claim($agent->name);
+            }
+        });
+    }
 
     protected function casts(): array
     {
@@ -75,6 +91,16 @@ class Agent extends Model
     public function enrollments(): HasMany
     {
         return $this->hasMany(AgentEnrollment::class);
+    }
+
+    /**
+     * Self-registration requests that created this agent on accept.
+     *
+     * @return HasMany<AgentRegistration, $this>
+     */
+    public function registrations(): HasMany
+    {
+        return $this->hasMany(AgentRegistration::class);
     }
 
     public function entityReferences(): HasMany

@@ -4,6 +4,7 @@ namespace App\Mcp\Servers;
 
 use App\Mcp\Methods\MailListen;
 use App\Mcp\Tools\AckMessage;
+use App\Mcp\Tools\GetRegistrationStatus;
 use App\Mcp\Tools\KnowledgeAddAlias;
 use App\Mcp\Tools\KnowledgeConnect;
 use App\Mcp\Tools\KnowledgeLinkPersona;
@@ -12,8 +13,10 @@ use App\Mcp\Tools\KnowledgeSearch;
 use App\Mcp\Tools\KnowledgeUpsert;
 use App\Mcp\Tools\ListAgents;
 use App\Mcp\Tools\ListFiles;
+use App\Mcp\Tools\ListGroupMembers;
 use App\Mcp\Tools\ListInbox;
 use App\Mcp\Tools\ListMessageRecipients;
+use App\Mcp\Tools\ListMyGroups;
 use App\Mcp\Tools\ListSentMessages;
 use App\Mcp\Tools\ListShared;
 use App\Mcp\Tools\ReadFile;
@@ -22,6 +25,7 @@ use App\Mcp\Tools\ReadInstructions;
 use App\Mcp\Tools\ReadMessage;
 use App\Mcp\Tools\ReadPersona;
 use App\Mcp\Tools\ReadShared;
+use App\Mcp\Tools\RequestRegistration;
 use App\Mcp\Tools\SendMessage;
 use App\Mcp\Tools\UpdatePersona;
 use App\Mcp\Tools\WriteFile;
@@ -64,6 +68,10 @@ class MelfinaServer extends Server
         ReadPersona::class,
         UpdatePersona::class,
         ListAgents::class,
+        ListMyGroups::class,
+        ListGroupMembers::class,
+        RequestRegistration::class,
+        GetRegistrationStatus::class,
         ListMessageRecipients::class,
         SendMessage::class,
         ListInbox::class,

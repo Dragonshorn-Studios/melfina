@@ -62,7 +62,7 @@ class ToolCallController extends Controller
             return $this->fail('Unknown tool.', 404);
         }
 
-        if ($request->attributes->get('agent') === null) {
+        if ($request->attributes->get('agent') === null && ! $catalog->allowsUnregisteredCaller($tool)) {
             return $this->fail('Agent persona required.', 401);
         }
 

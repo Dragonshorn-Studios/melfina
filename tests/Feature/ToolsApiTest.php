@@ -162,11 +162,12 @@ it('honours the all:read and all:write scope presets', function () {
     ($this->call)('knowledge_lookup', ['query' => 'x'], $full)->assertOk();
 });
 
-it('lets all:read cover the shared and messages read scopes', function () {
+it('lets all:read cover the shared, messages, and agents read scopes', function () {
     $reader = AgentApiKey::issue($this->agent, 'reader', ['all:read']);
 
     ($this->call)('list_shared', [], $reader)->assertOk();
     ($this->call)('list_inbox', [], $reader)->assertOk();
+    ($this->call)('list_my_groups', [], $reader)->assertOk();
     ($this->call)('send_message', ['to' => 'nobody', 'body' => 'hi'], $reader)->assertForbidden();
 });
 

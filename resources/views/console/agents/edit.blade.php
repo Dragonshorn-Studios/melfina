@@ -20,6 +20,17 @@
                 @error('description') <p class="mt-1 font-mono text-xs text-danger">{{ $message }}</p> @enderror
             </div>
             <div>
+                <label for="platform" class="block font-mono text-xs text-steel">platform</label>
+                <select id="platform" name="platform"
+                    class="mt-1 w-full border border-border bg-void px-3 py-2 font-mono text-sm text-cream outline-none focus:border-amber" style="border-radius: var(--radius-console)">
+                    <option value="" @selected(old('platform', $agent->platform) === null || old('platform', $agent->platform) === '')>unset — channel unknown, use ImpPost</option>
+                    @foreach ($platforms as $platform)
+                        <option value="{{ $platform->value }}" @selected(old('platform', $agent->platform) === $platform->value)>{{ $platform->label() }}</option>
+                    @endforeach
+                </select>
+                @error('platform') <p class="mt-1 font-mono text-xs text-danger">{{ $message }}</p> @enderror
+            </div>
+            <div>
                 <label for="status" class="block font-mono text-xs text-steel">status</label>
                 <select id="status" name="status" required
                     class="mt-1 w-full border border-border bg-void px-3 py-2 font-mono text-sm text-cream outline-none focus:border-amber" style="border-radius: var(--radius-console)">

@@ -306,7 +306,7 @@ it('rejects an agent name that slugs to the public repo name', function () {
 it('falls back to the agent slug for names that slug to nothing', function () {
     $bearer = ($this->withAdminKey)(($this->adminKey)([AdminApiKey::PERMISSION_AGENTS_WRITE]));
 
-    $this->postJson('/api/admin/agents', ['name' => '###'], $bearer)
+    $this->postJson('/api/admin/agents', ['name' => '---'], $bearer)
         ->assertCreated()
         ->assertJsonPath('agent.slug', 'agent');
 });

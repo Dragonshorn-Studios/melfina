@@ -15,9 +15,13 @@ use App\Models\AgentEnrollment;
 use App\Models\AgentEntityReference;
 use App\Models\AgentEntityReferenceKind;
 use App\Models\AgentGroup;
+use App\Models\AgentPlatform;
+use App\Models\AgentRegistration;
 use App\Models\KnowledgeEntry;
+use App\Rules\UniqueAgentClaim;
 use App\Rules\UnreservedAgentName;
 use App\Services\KnowledgeIdentityAdmin;
+use App\Support\AgentName;
 use Illuminate\Contracts\Cache\LockTimeoutException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -47,7 +51,21 @@ class AgentController extends Controller
                 ->orderByRaw("case status when 'pending' then 0 else 1 end")
                 ->latest()
                 ->get(),
+            'registrations' => AgentRegistration::query()
+                ->where('status', AgentRegistration::STATUS_PENDING)
+                ->with('agent')
+                ->latest('id')
+                ->get()
+                ->concat(
+                    AgentRegistration::query()
+                        ->where('status', '!=', AgentRegistration::STATUS_PENDING)
+                        ->with('agent')
+                        ->latest('id')
+                        ->limit(AgentRegistration::INDEX_DECIDED_LIMIT)
+                        ->get()
+                ),
             'apiScopes' => app(ToolCatalog::class)->scopeChoices(),
+            'platforms' => AgentPlatform::cases(),
         ]);
     }
 
@@ -55,7 +73,9 @@ class AgentController extends Controller
     {
         $this->authorize('create', Agent::class);
 
-        return view('console.agents.create');
+        return view('console.agents.create', [
+            'platforms' => AgentPlatform::cases(),
+        ]);
     }
 
     public function store(Request $request): RedirectResponse
@@ -63,10 +83,14 @@ class AgentController extends Controller
         $this->authorize('create', Agent::class);
 
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255', Rule::unique('agents', 'name'), new UnreservedAgentName],
+            'name' => ['required', 'string', 'max:255', new UnreservedAgentName, new UniqueAgentClaim],
+            'platform' => ['nullable', 'string', Rule::in(AgentPlatform::values())],
         ]);
 
-        $agent = Agent::query()->create(['name' => $validated['name']]);
+        $agent = Agent::query()->create([
+            'name' => AgentName::display($validated['name']),
+            'platform' => $validated['platform'] ?? null,
+        ]);
         $plaintext = $agent->rotateKey();
 
         // Packaging is a side effect of key issuance, not part of it — a
@@ -286,7 +310,10 @@ class AgentController extends Controller
     {
         $this->authorize('update', $agent);
 
-        return view('console.agents.edit', ['agent' => $agent]);
+        return view('console.agents.edit', [
+            'agent' => $agent,
+            'platforms' => AgentPlatform::cases(),
+        ]);
     }
 
     public function update(Request $request, Agent $agent): RedirectResponse
@@ -294,9 +321,10 @@ class AgentController extends Controller
         $this->authorize('update', $agent);
 
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255', Rule::unique('agents', 'name')->ignore($agent->id), new UnreservedAgentName],
+            'name' => ['required', 'string', 'max:255', new UnreservedAgentName($agent->name), new UniqueAgentClaim($agent->id, $agent->name)],
             'description' => ['nullable', 'string', 'max:500'],
             'status' => ['required', 'string', 'in:'.Agent::STATUS_ACTIVE.','.Agent::STATUS_DISABLED],
+            'platform' => ['nullable', 'string', Rule::in(AgentPlatform::values())],
         ]);
 
         $originalName = $agent->name;
@@ -304,6 +332,12 @@ class AgentController extends Controller
         // The rename and the attribution carry-over are one unit — a
         // failure between the two writes would orphan `updated_by` rows
         // for good, because a retry sees no name change to carry.
+        if (AgentName::fold($validated['name']) === AgentName::fold($agent->name)) {
+            $validated['name'] = $agent->name;
+        } else {
+            $validated['name'] = AgentName::display($validated['name']);
+        }
+
         DB::transaction(function () use ($agent, $validated, $originalName): void {
             $agent->update($validated);
 
