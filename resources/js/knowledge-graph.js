@@ -1141,7 +1141,7 @@ const KnowledgeGraphSimple = {
             if (!fromNode || !toNode || !Number.isFinite(fromNode.x) || !Number.isFinite(toNode.x)) continue;
             
             const isSelected = String(link.id) === this.state.selectedLinkId;
-            const dimmed = this.state.searchQuery && (!this.matchesQuery(fromNode) || !this.matchesQuery(toNode));
+            const dimmed = this.state.searchQuery && !this.matchesQuery(fromNode) && !this.matchesQuery(toNode);
             const stroke = this.getLinkStroke(link, isSelected);
             const endpoints = this.edgeEndpoints(fromNode, toNode);
             const marker = link.disputed ? 'url(#kg-arrow-danger)' : link.permanent ? 'url(#kg-arrow-amber)' : 'url(#kg-arrow-steel)';
