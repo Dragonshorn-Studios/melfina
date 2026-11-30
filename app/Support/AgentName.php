@@ -14,6 +14,8 @@ use Normalizer;
  */
 final class AgentName
 {
+    public const MAX_LENGTH = 255;
+
     /**
      * Trim and NFKC-fold. Empty when nothing remains.
      */
@@ -25,14 +27,16 @@ final class AgentName
             return '';
         }
 
-        if (class_exists(Normalizer::class)) {
-            $normalized = Normalizer::normalize($value, Normalizer::FORM_KC);
-            if (is_string($normalized)) {
-                $value = trim($normalized);
-            }
+        if (! class_exists(Normalizer::class)) {
+            throw new InvalidArgumentException('This name contains characters that are not allowed.');
         }
 
-        return $value;
+        $normalized = Normalizer::normalize($value, Normalizer::FORM_KC);
+        if (! is_string($normalized)) {
+            throw new InvalidArgumentException('This name contains characters that are not allowed.');
+        }
+
+        return trim($normalized);
     }
 
     /**
@@ -45,7 +49,8 @@ final class AgentName
 
     /**
      * Display form stored on the agent. Refuses empty, control, zero-width,
-     * bidi, mixed/non-Latin scripts, and doubled or edge spaces.
+     * bidi, mixed/non-Latin scripts, doubled or edge spaces, and names
+     * that expand past {@see MAX_LENGTH} under NFKC.
      *
      * @throws InvalidArgumentException
      */
@@ -53,7 +58,7 @@ final class AgentName
     {
         $folded = self::fold($value);
 
-        if ($folded === '' || ! self::isSafe($folded)) {
+        if ($folded === '' || ! self::isSafe($folded) || mb_strlen($folded) > self::MAX_LENGTH) {
             throw new InvalidArgumentException('This name contains characters that are not allowed.');
         }
 
