@@ -10,9 +10,9 @@ return new class extends Migration
      * Owner-approved self-registration: an unregistered agent submits
      * name + description + optional persona over MCP. The row stays
      * pending (no permissions) until the owner accepts or rejects.
-     * `claim` is unique while pending so two requests cannot occupy the
-     * same name; it is cleared on decide so a rejected name can be
-     * requested again.
+     * `claim` is the lowercase NFKC-folded name, unique while pending
+     * so two requests cannot occupy the same identity; it is cleared on
+     * decide so a rejected name can be requested again.
      */
     public function up(): void
     {

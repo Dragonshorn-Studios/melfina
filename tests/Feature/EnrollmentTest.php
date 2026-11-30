@@ -219,6 +219,23 @@ it('issues and revokes enroll keys from the console, rolling same-name keys', fu
     expect($live->fresh()->isLive())->toBeFalse();
 });
 
+it('refuses to bind an enrollment to a case-variant of an existing agent', function () {
+    Agent::factory()->create(['name' => 'Miyu']);
+
+    $this->postJson('/api/enroll', ['secret' => $this->enrollKey, 'id' => 'sess-1', 'name' => 'miyu']);
+
+    $this->actingAs($this->owner)
+        ->post(route('console.enrollments.accept', AgentEnrollment::sole()), [
+            'name' => 'miyu',
+            'scopes' => ['all:read'],
+        ])
+        ->assertSessionHasErrors('name');
+
+    expect(Agent::count())->toBe(1)
+        ->and(Agent::sole()->name)->toBe('Miyu')
+        ->and(AgentEnrollment::sole()->isPending())->toBeTrue();
+});
+
 it('is owner-only on the console and the index', function () {
     $plain = User::factory()->create();
     $enrollment = AgentEnrollment::create(['remote_id' => 'sess-1', 'name' => 'x']);

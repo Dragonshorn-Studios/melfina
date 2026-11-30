@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\AgentName;
 use Database\Factories\AgentFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -15,6 +16,7 @@ use Illuminate\Support\Str;
 
 /**
  * @property string $name
+ * @property string $name_key
  * @property string $status
  * @property string|null $description
  * @property string|null $persona
@@ -32,6 +34,19 @@ class Agent extends Model
     public const STATUS_ACTIVE = 'active';
 
     public const STATUS_DISABLED = 'disabled';
+
+    protected static function booted(): void
+    {
+        static::saving(function (Agent $agent): void {
+            if ($agent->isDirty('name') || $agent->name_key === null || $agent->name_key === '') {
+                $folded = AgentName::fold($agent->name);
+                if ($folded !== '' && AgentName::isSafe($folded)) {
+                    $agent->name = $folded;
+                }
+                $agent->name_key = AgentName::claim($agent->name);
+            }
+        });
+    }
 
     protected function casts(): array
     {

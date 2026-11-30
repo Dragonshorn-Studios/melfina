@@ -2,17 +2,18 @@
 
 namespace App\Models;
 
+use App\Support\AgentName;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
- * One agent self-enrollment: a runtime's report-in (`remote_id` + claimed
- * `name`) the owner accepts or revokes from the console. `remote_id` is
- * the agent's own stable id (e.g. a session/conversation id) and
- * de-dupes repeat reports. `scopes` freezes the allowlist the owner
- * chose at accept time so every later mint is deterministic.
+ * Runtime report-in via POST /api/enroll (`melfe_` key + `remote_id`).
+ * Distinct from AgentRegistration, which is an unregistered MCP fleet
+ * caller asking the owner to create an agent before any key is minted.
+ * `remote_id` de-dupes repeat reports; `scopes` freezes the allowlist
+ * the owner chose at accept time so every later mint is deterministic.
  *
  * @property int $id
  * @property string $remote_id
@@ -72,7 +73,9 @@ class AgentEnrollment extends Model
      */
     public function claimedAgentExists(): bool
     {
-        return Agent::query()->where('name', $this->name)->exists();
+        $claim = AgentName::claim($this->name);
+
+        return $claim !== '' && Agent::query()->where('name_key', $claim)->exists();
     }
 
     /**

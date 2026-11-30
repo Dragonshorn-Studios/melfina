@@ -18,11 +18,7 @@ class RegistrationController extends Controller
 {
     public function accept(AgentRegistration $registration): RedirectResponse
     {
-        if (! $registration->isPending()) {
-            throw ValidationException::withMessages([
-                'registration' => 'This request was already decided.',
-            ]);
-        }
+        $this->authorize('update', $registration);
 
         try {
             $registration->accept();
@@ -39,6 +35,8 @@ class RegistrationController extends Controller
 
     public function reject(AgentRegistration $registration): RedirectResponse
     {
+        $this->authorize('update', $registration);
+
         try {
             $registration->reject();
         } catch (InvalidArgumentException $e) {

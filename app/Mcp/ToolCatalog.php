@@ -66,6 +66,18 @@ class ToolCatalog
     ];
 
     /**
+     * Tools an unregistered fleet caller may invoke without a resolved
+     * agent. These must never read agent context — a pending registration
+     * grants no persona, mailbox, files, or any other brain data.
+     *
+     * @var list<string>
+     */
+    private const OPEN_TOOLS = [
+        'request_registration',
+        'get_registration_status',
+    ];
+
+    /**
      * Tools whose successful text result is a JSON payload — the HTTP
      * adapter decodes `result` for these, so API consumers get objects
      * instead of JSON-encoded strings. Text tools (read_file,
@@ -166,6 +178,14 @@ class ToolCatalog
     public function scopeFor(string $name): ?string
     {
         return self::SCOPES[$name] ?? null;
+    }
+
+    /**
+     * Whether this tool may run on a fleet key without a resolved agent.
+     */
+    public function allowsUnregisteredCaller(string $tool): bool
+    {
+        return in_array($tool, self::OPEN_TOOLS, true);
     }
 
     /**

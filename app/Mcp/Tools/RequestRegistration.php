@@ -8,7 +8,6 @@ use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\JsonSchema\Types\Type;
 use Illuminate\Support\Facades\RateLimiter;
 use InvalidArgumentException;
-use JsonException;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
 use Laravel\Mcp\Server\Attributes\Description;
@@ -30,13 +29,26 @@ class RequestRegistration extends Tool
             'persona' => ['nullable', 'string', 'max:'.AgentRegistration::PERSONA_MAX],
         ]);
 
-        $rateKey = AgentRegistration::callerRateKey('submit');
+        $token = request()->bearerToken();
+        if (! is_string($token) || $token === '') {
+            $password = request()->getPassword();
+            $token = is_string($password) ? $password : '';
+        }
+        $hash = hash('sha256', $token);
 
-        if (RateLimiter::tooManyAttempts($rateKey, AgentRegistration::SUBMIT_LIMIT_PER_MINUTE)) {
-            return Response::error('Registration request rate limit exceeded. Try again in '.RateLimiter::availableIn($rateKey).' seconds.');
+        foreach ([
+            ['mcp-registration-submit:'.$hash, AgentRegistration::SUBMIT_LIMIT_PER_MINUTE, 60],
+            ['mcp-registration-submit-hour:'.$hash, AgentRegistration::SUBMIT_LIMIT_PER_HOUR, 3600],
+            ['mcp-registration-submit-day:'.$hash, AgentRegistration::SUBMIT_LIMIT_PER_DAY, 86400],
+        ] as [$rateKey, $maxAttempts, $decay]) {
+            if (RateLimiter::tooManyAttempts($rateKey, $maxAttempts)) {
+                return Response::error('Registration request rate limit exceeded. Try again in '.RateLimiter::availableIn($rateKey).' seconds.');
+            }
         }
 
-        RateLimiter::hit($rateKey, 60);
+        RateLimiter::hit('mcp-registration-submit:'.$hash, 60);
+        RateLimiter::hit('mcp-registration-submit-hour:'.$hash, 3600);
+        RateLimiter::hit('mcp-registration-submit-day:'.$hash, 86400);
 
         $persona = $request->get('persona');
         $persona = is_string($persona) && $persona !== '' ? $persona : null;
@@ -51,11 +63,11 @@ class RequestRegistration extends Tool
             return Response::error($e->getMessage());
         }
 
-        return $this->jsonResponse([
+        return Response::text(json_encode([
             'id' => $registration->uuid,
             'name' => $registration->name,
             'status' => $registration->status,
-        ]);
+        ]));
     }
 
     /**
@@ -68,17 +80,5 @@ class RequestRegistration extends Tool
             'description' => $schema->string()->description('Short public description of who you are.')->required(),
             'persona' => $schema->string()->description('Optional persona text the owner will store on the agent if they accept.'),
         ];
-    }
-
-    /**
-     * @param  array<string, mixed>  $payload
-     */
-    private function jsonResponse(array $payload): Response
-    {
-        try {
-            return Response::text(json_encode($payload, JSON_THROW_ON_ERROR));
-        } catch (JsonException) {
-            return Response::error('Failed to encode the response.');
-        }
     }
 }

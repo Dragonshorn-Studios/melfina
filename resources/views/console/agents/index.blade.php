@@ -77,7 +77,7 @@
                                             class="border border-amber bg-amber px-3 py-1 font-mono text-xs font-semibold text-void hover:bg-amber-dim"
                                             style="border-radius: var(--radius-console)">accept</button>
                                     </form>
-                                    <x-confirm-form action="{{ route('console.registrations.reject', $registration) }}" confirm="Reject registration '{{ $registration->name }}'? Nothing is created.">
+                                    <x-confirm-form :action="route('console.registrations.reject', $registration)" :confirm="'Reject registration \''.$registration->name.'\'? Nothing is created.'">
                                         <button type="submit" class="font-mono text-[10px] tracking-[0.12em] text-red-400 hover:text-red-300">reject</button>
                                     </x-confirm-form>
                                 </div>

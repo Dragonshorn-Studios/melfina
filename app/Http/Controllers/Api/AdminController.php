@@ -7,14 +7,15 @@ use App\Mcp\PluginRepo;
 use App\Models\AdminApiKey;
 use App\Models\Agent;
 use App\Models\KnowledgeEntry;
+use App\Rules\UniqueAgentClaim;
 use App\Rules\UnreservedAgentName;
+use App\Support\AgentName;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
-use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -78,7 +79,7 @@ class AdminController extends Controller
         // map instead of Laravel's default {message, errors} shape.
         try {
             $validated = $request->validate([
-                'name' => ['required', 'string', 'max:255', Rule::unique('agents', 'name'), new UnreservedAgentName],
+                'name' => ['required', 'string', 'max:255', new UnreservedAgentName, new UniqueAgentClaim],
                 'description' => ['nullable', 'string', 'max:500'],
                 'persona' => ['nullable', 'string', 'max:20000'],
             ]);
@@ -87,7 +88,7 @@ class AdminController extends Controller
         }
 
         $agent = Agent::query()->create([
-            'name' => $validated['name'],
+            'name' => AgentName::display($validated['name']),
             'status' => Agent::STATUS_ACTIVE,
             'description' => $validated['description'] ?? null,
             'persona' => $validated['persona'] ?? null,

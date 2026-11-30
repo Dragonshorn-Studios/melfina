@@ -4,6 +4,7 @@ namespace Database\Factories;
 
 use App\Models\Agent;
 use App\Models\AgentRegistration;
+use App\Support\AgentName;
 use Illuminate\Database\Eloquent\Factories\Factory;
 use Illuminate\Support\Str;
 
@@ -25,7 +26,7 @@ class AgentRegistrationFactory extends Factory
             'description' => fake()->sentence(),
             'persona' => null,
             'status' => AgentRegistration::STATUS_PENDING,
-            'claim' => $name,
+            'claim' => AgentName::claim($name),
         ];
     }
 

@@ -100,6 +100,24 @@ it('resolves an agent from a plaintext key and fails closed on bad keys', functi
         ->and(Agent::forKey(''))->toBeNull();
 });
 
+it('refuses creating an agent whose folded name collides', function (string $variant) {
+    Agent::factory()->create(['name' => 'Miyu']);
+
+    $this->actingAs($this->owner)
+        ->post(route('console.agents.store'), ['name' => $variant])
+        ->assertSessionHasErrors('name');
+
+    expect(Agent::query()->where('name_key', 'miyu')->count())->toBe(1)
+        ->and(Agent::query()->where('name', 'Miyu')->count())->toBe(1);
+})->with([
+    'lowercase' => ['miyu'],
+    'trailing-space' => ['Miyu '],
+    'leading-space' => [' Miyu'],
+    'zero-width' => ["Mi\u{200B}yu"],
+    'fullwidth-m' => ["\u{FF2D}iyu"],
+    'cyrillic-i' => ["M\u{0456}yu"],
+]);
+
 it('blocks guests and non-owners from agent routes', function () {
     $agent = Agent::factory()->create();
 

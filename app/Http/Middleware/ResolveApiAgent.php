@@ -2,9 +2,9 @@
 
 namespace App\Http\Middleware;
 
+use App\Mcp\ToolCatalog;
 use App\Models\Agent;
 use App\Models\AgentApiKey;
-use App\Models\AgentRegistration;
 use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
@@ -33,6 +33,8 @@ use Symfony\Component\HttpFoundation\Response;
 class ResolveApiAgent
 {
     public const AGENT_KEY_HEADER = 'X-Melfina-Agent-Key';
+
+    public function __construct(private ToolCatalog $catalog) {}
 
     public function handle(Request $request, Closure $next): Response
     {
@@ -96,7 +98,7 @@ class ResolveApiAgent
     {
         $tool = $request->route('tool');
 
-        if (is_string($tool) && AgentRegistration::isOpenTool($tool)) {
+        if (is_string($tool) && $this->catalog->allowsUnregisteredCaller($tool)) {
             $request->attributes->set('fleet', true);
 
             return $next($request);

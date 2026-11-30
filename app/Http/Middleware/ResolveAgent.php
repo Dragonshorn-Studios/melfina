@@ -2,8 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Mcp\ToolCatalog;
 use App\Models\Agent;
-use App\Models\AgentRegistration;
 use App\Models\McpTokenAgent;
 use App\Models\User;
 use Closure;
@@ -30,6 +30,8 @@ use Symfony\Component\HttpFoundation\Response;
 class ResolveAgent
 {
     public const AGENT_KEY_HEADER = 'X-Melfina-Agent-Key';
+
+    public function __construct(private ToolCatalog $catalog) {}
 
     /**
      * Methods a fleet-key connection may call without a persona — the
@@ -179,7 +181,7 @@ class ResolveAgent
 
         $tool = $request->input('params.name');
 
-        return is_string($tool) && AgentRegistration::isOpenTool($tool);
+        return is_string($tool) && $this->catalog->allowsUnregisteredCaller($tool);
     }
 
     /**
