@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\AgentName;
 use Database\Factories\AgentFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -15,6 +16,7 @@ use Illuminate\Support\Str;
 
 /**
  * @property string $name
+ * @property string $name_key
  * @property string $status
  * @property string|null $description
  * @property string|null $persona
@@ -32,6 +34,17 @@ class Agent extends Model
     public const STATUS_ACTIVE = 'active';
 
     public const STATUS_DISABLED = 'disabled';
+
+    protected static function booted(): void
+    {
+        static::saving(function (Agent $agent): void {
+            if ($agent->isDirty('name') || $agent->name_key === null || $agent->name_key === '') {
+                // name_key uniqueness is the backstop for paths that skip
+                // validation (legacy names on description-only updates).
+                $agent->name_key = AgentName::claim($agent->name);
+            }
+        });
+    }
 
     protected function casts(): array
     {
@@ -75,6 +88,16 @@ class Agent extends Model
     public function enrollments(): HasMany
     {
         return $this->hasMany(AgentEnrollment::class);
+    }
+
+    /**
+     * Self-registration requests that created this agent on accept.
+     *
+     * @return HasMany<AgentRegistration, $this>
+     */
+    public function registrations(): HasMany
+    {
+        return $this->hasMany(AgentRegistration::class);
     }
 
     public function entityReferences(): HasMany

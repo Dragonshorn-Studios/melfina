@@ -2,6 +2,7 @@
 
 use App\Models\Agent;
 use App\Models\User;
+use App\Support\AgentName;
 
 beforeEach(function () {
     $this->owner = User::factory()->owner()->create();
@@ -99,6 +100,52 @@ it('resolves an agent from a plaintext key and fails closed on bad keys', functi
         ->and(Agent::forKey('not-a-key'))->toBeNull()
         ->and(Agent::forKey(''))->toBeNull();
 });
+
+it('creates an agent whose name has Latin diacritics or inner spaces', function (string $name) {
+    $this->actingAs($this->owner)
+        ->post(route('console.agents.store'), ['name' => $name])
+        ->assertRedirect();
+
+    $agent = Agent::query()->where('name', $name)->sole();
+    expect($agent->name_key)->toBe(AgentName::claim($name));
+})->with([
+    'diacritics' => ['Próbniczek'],
+    'inner-spaces' => ['Imp Ticketodziób'],
+]);
+
+it('lets the owner edit only the description of a legacy spaced name', function () {
+    $agent = Agent::factory()->create(['name' => 'Imp Pilnowacz Impów']);
+
+    $this->actingAs($this->owner)
+        ->put(route('console.agents.update', $agent), [
+            'name' => 'Imp Pilnowacz Impów',
+            'description' => 'guards the door',
+            'status' => 'active',
+        ])
+        ->assertRedirect(route('console.agents.show', $agent))
+        ->assertSessionHasNoErrors();
+
+    expect($agent->fresh()->name)->toBe('Imp Pilnowacz Impów')
+        ->and($agent->fresh()->description)->toBe('guards the door');
+});
+
+it('refuses creating an agent whose folded name collides', function (string $variant) {
+    Agent::factory()->create(['name' => 'Miyu']);
+
+    $this->actingAs($this->owner)
+        ->post(route('console.agents.store'), ['name' => $variant])
+        ->assertSessionHasErrors('name');
+
+    expect(Agent::query()->where('name_key', 'miyu')->count())->toBe(1)
+        ->and(Agent::query()->where('name', 'Miyu')->count())->toBe(1);
+})->with([
+    'lowercase' => ['miyu'],
+    'trailing-space' => ['Miyu '],
+    'leading-space' => [' Miyu'],
+    'zero-width' => ["Mi\u{200B}yu"],
+    'fullwidth-m' => ["\u{FF2D}iyu"],
+    'cyrillic-i' => ["M\u{0456}yu"],
+]);
 
 it('blocks guests and non-owners from agent routes', function () {
     $agent = Agent::factory()->create();
