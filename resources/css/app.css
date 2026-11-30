@@ -97,6 +97,10 @@ pre {
     background: var(--color-void);
 }
 
+.console-shell.is-collapsed {
+    grid-template-columns: 60px 0 minmax(0, 1fr);
+}
+
 .console-rail {
     position: sticky;
     top: 0;
