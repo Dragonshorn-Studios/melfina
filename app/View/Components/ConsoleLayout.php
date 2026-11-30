@@ -147,14 +147,10 @@ class ConsoleLayout extends Component
                 ]],
             ],
             default => [
-                ['title' => 'Console', 'items' => [
-                    $this->staticItem('Dashboard', route('console.dashboard'), request()->routeIs('console.dashboard')),
-                    $this->staticItem('Agent roster', route('console.agents.index'), false),
-                    $this->staticItem('Shared spaces', route('console.shared.index'), false),
-                    $this->staticItem('Knowledge', route('console.knowledge.index'), false),
-                    $this->staticItem(AgentMessage::messagesLabel(), route('console.messages.index'), false),
-                    $this->staticItem('Connect MCP', route('console.mcp.connect'), false),
-                    $this->staticItem('OAuth clients', route('console.clients.index'), false),
+                ['title' => 'Create', 'items' => [
+                    $this->staticItem('New agent', route('console.agents.create'), false),
+                    $this->staticItem('New shared space', route('console.shared.create'), false),
+                    $this->staticItem('New knowledge entry', route('console.knowledge.create'), false),
                 ]],
             ],
         };
