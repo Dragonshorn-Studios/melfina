@@ -204,23 +204,14 @@ pre {
 
 .console-nav-static__icon {
     color: var(--if-muted);
+    display: grid;
     flex: none;
     font-size: 12px;
+    height: 18px;
+    place-items: center;
     position: relative;
     text-align: center;
-    width: 24px;
-}
-
-.console-nav-static__icon.is-create {
-    align-items: center;
-    display: inline-flex;
-    justify-content: flex-start;
-}
-
-.console-nav-static__icon.is-create > span:first-child {
-    flex: none;
-    text-align: center;
-    width: 13px;
+    width: 18px;
 }
 
 .if-context-nav__item.is-active .console-nav-static__icon {
@@ -240,7 +231,9 @@ pre {
     height: 10px;
     justify-content: center;
     line-height: 1;
-    margin-left: 1px;
+    position: absolute;
+    right: 0;
+    bottom: 0;
     width: 10px;
 }
 
