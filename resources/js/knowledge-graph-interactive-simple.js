@@ -227,7 +227,11 @@ const KnowledgeGraphSimple = {
         }
         
         if (this.elements.root) {
-            this.state.focusId = this.elements.root.dataset.focus || (this.state.nodes[0]?.id ? String(this.state.nodes[0].id) : null);
+            // An empty data-focus is a real no-focus load: keep null so
+            // the API is not asked for a constellation around nodes[0],
+            // the URL is not rewritten with ?focus=, and the spiral
+            // layout stays in effect.
+            this.state.focusId = this.elements.root.dataset.focus || null;
             this.state.selectedLinkId = this.elements.root.dataset.link || '';
         }
     },
@@ -258,6 +262,15 @@ const KnowledgeGraphSimple = {
 
                 this.updateURL();
                 this.render();
+
+                if (this.state.selectedLinkId) {
+                    const selectedLink = this.state.links.find(
+                        (link) => String(link.id) === String(this.state.selectedLinkId),
+                    );
+                    if (selectedLink) {
+                        this.showLink(selectedLink);
+                    }
+                }
             } else {
                 this.showStatus(await this.readError(response), 'error');
             }

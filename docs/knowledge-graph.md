@@ -285,8 +285,8 @@ token. The group is throttled to 60 requests a minute per owner.
 | `GET /graph?focus=&hops=&limit=` | The constellation: nodes plus typed links. |
 | `GET /entries?q=&limit=&page=` | Name search, paged. |
 | `GET /entries/{entry}` | One entry. |
-| `POST /entries` | Create an entry. |
-| `PUT /entries/{entry}` | Update an entry; `expected_version` guards concurrent edits. |
+| `POST /entries` | Create an entry. Unresolvable `related` names are listed in `unresolved_related` (and the `message`) rather than treated as written links. |
+| `PUT /entries/{entry}` | Partial update; `expected_version` guards concurrent edits. Omitted optional fields (`summary`, `state`, `source`, `related`) are left unchanged — send the key to replace it, including with an empty value. `related` names that do not resolve are reported as `unresolved_related` the same way create does. |
 | `DELETE /entries/{entry}` | Delete an entry (refused while it is operator-bound or part of a redirect). |
 | `GET /links/{link}` | One link. |
 | `POST /links` | Create a link. |

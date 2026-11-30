@@ -699,6 +699,39 @@ it('keeps the legacy related column when the field is left out', function () {
     expect($this->yukine->fresh()->related)->toBe(['Botbox']);
 });
 
+it('keeps summary state and source when they are left out of an update', function () {
+    $this->yukine->update([
+        'summary' => 'Discord bridge',
+        'state' => 'running on Botbox',
+        'source' => 'deploy log',
+    ]);
+
+    $this->actingAs($this->owner)
+        ->putJson(route('api.knowledge.entries.update', ['entry' => $this->yukine->id]), [
+            'name' => 'Yukine',
+            'type' => 'project',
+            'verified' => true,
+        ])
+        ->assertOk();
+
+    expect($this->yukine->fresh()->summary)->toBe('Discord bridge')
+        ->and($this->yukine->fresh()->state)->toBe('running on Botbox')
+        ->and($this->yukine->fresh()->source)->toBe('deploy log')
+        ->and($this->yukine->fresh()->verified_at)->not->toBeNull();
+});
+
+it('reports the related names that did not resolve on update', function () {
+    $this->actingAs($this->owner)
+        ->putJson(route('api.knowledge.entries.update', ['entry' => $this->yukine->id]), [
+            'name' => 'Yukine',
+            'type' => 'project',
+            'related' => "Botbox\nGhost",
+        ])
+        ->assertOk()
+        ->assertJsonPath('unresolved_related', ['Ghost'])
+        ->assertJsonFragment(['message' => 'Entry updated, but these related names did not resolve: Ghost.']);
+});
+
 it('maps related names onto related_to links', function () {
     $this->actingAs($this->owner)
         ->postJson(route('api.knowledge.entries.store'), [

@@ -166,9 +166,17 @@ class KnowledgeApiController extends Controller
 
     /**
      * Update a knowledge entry.
+     *
+     * Optional wiki fields (`summary`, `state`, `source`, `related`) are a
+     * partial update: omit the key to leave the stored value alone, the
+     * same way `related` already worked. Send the key to replace it.
      */
-    public function updateEntry(Request $request, KnowledgeEntry $entry, KnowledgeEntryWriter $writer): JsonResponse
-    {
+    public function updateEntry(
+        Request $request,
+        KnowledgeEntry $entry,
+        KnowledgeEntryWriter $writer,
+        KnowledgeIdentityResolver $resolver,
+    ): JsonResponse {
         $validated = $request->validate(self::entryRules() + [
             'verified' => ['nullable', 'boolean'],
             'expected_version' => ['nullable', 'integer', 'min:1'],
@@ -191,6 +199,16 @@ class KnowledgeApiController extends Controller
             ]);
         }
 
+        $fields = [];
+
+        foreach (['summary', 'state', 'source'] as $field) {
+            if ($request->exists($field)) {
+                $fields[$field] = $validated[$field] ?? '';
+            }
+        }
+
+        $related = $request->has('related') ? self::lines($validated['related'] ?? null) : null;
+
         $result = $writer->upsert(
             context: KnowledgeIdentityContext::forOwner(),
             author: self::AUTHOR,
@@ -199,12 +217,8 @@ class KnowledgeApiController extends Controller
             entryId: $entry->id,
             type: $validated['type'],
             aliases: null,
-            related: $request->has('related') ? self::lines($validated['related'] ?? null) : null,
-            fields: [
-                'summary' => $validated['summary'] ?? '',
-                'state' => $validated['state'] ?? '',
-                'source' => $validated['source'] ?? '',
-            ],
+            related: $related,
+            fields: $fields,
             expectedVersion: $request->filled('expected_version') ? $request->integer('expected_version') : null,
             verified: $request->boolean('verified'),
             allowRename: true,
@@ -223,9 +237,16 @@ class KnowledgeApiController extends Controller
             ]);
         }
 
+        $unresolved = $related === null
+            ? []
+            : $this->unresolvedRelated($result->entry, $related, $resolver);
+
         return response()->json([
             'entry' => self::entryPayload($result->entry),
-            'message' => 'Entry updated.',
+            'unresolved_related' => $unresolved,
+            'message' => $unresolved === []
+                ? 'Entry updated.'
+                : 'Entry updated, but these related names did not resolve: '.implode(', ', $unresolved).'.',
         ]);
     }
 

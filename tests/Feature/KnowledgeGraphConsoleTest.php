@@ -253,6 +253,28 @@ it('sends the viewer writes in a shape php can parse', function () {
         ->and($focus)->not->toContain('if (!node) return;');
 });
 
+it('keeps a focus-less graph load unfocused', function () {
+    $source = file_get_contents(resource_path('js/knowledge-graph-interactive-simple.js'));
+
+    preg_match('/    parseInitialData\(\).*?\n    \},/s', $source, $matches);
+    $parse = $matches[0] ?? '';
+
+    // Opening without ?focus must stay null: no nodes[0] fallback, so the
+    // full constellation and the spiral layout remain in effect.
+    expect($parse)->toContain('this.elements.root.dataset.focus || null')
+        ->and($parse)->not->toContain('this.state.nodes[0]');
+});
+
+it('opens the link inspector for an initial selected link', function () {
+    $source = file_get_contents(resource_path('js/knowledge-graph-interactive-simple.js'));
+
+    preg_match('/    async loadData\(focusId = null\).*?\n    \},/s', $source, $matches);
+    $load = $matches[0] ?? '';
+
+    expect($load)->toContain('this.showLink(selectedLink)')
+        ->and($load)->toContain('this.state.selectedLinkId');
+});
+
 it('does not let a console fix certify a link or revive a retracted one', function () {
     $this->graph->connect(
         'grokbot',
