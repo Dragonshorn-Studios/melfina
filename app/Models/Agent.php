@@ -39,10 +39,8 @@ class Agent extends Model
     {
         static::saving(function (Agent $agent): void {
             if ($agent->isDirty('name') || $agent->name_key === null || $agent->name_key === '') {
-                $folded = AgentName::fold($agent->name);
-                if ($folded !== '' && AgentName::isSafe($folded)) {
-                    $agent->name = $folded;
-                }
+                // name_key uniqueness is the backstop for paths that skip
+                // validation (legacy names on description-only updates).
                 $agent->name_key = AgentName::claim($agent->name);
             }
         });

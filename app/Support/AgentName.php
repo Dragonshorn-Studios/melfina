@@ -7,8 +7,10 @@ use Normalizer;
 
 /**
  * Agent names are a public identity. Fold with trim + NFKC, then a
- * lowercase claim key for uniqueness. Control, format, and non-ASCII
- * characters are refused so a lookalike cannot sit next to Miyu.
+ * lowercase claim key for uniqueness. After folding, Latin letters
+ * (including diacritics), digits, `._~-`, and single inner spaces are
+ * allowed. Control, format, bidi, and non-Latin scripts are refused so
+ * a lookalike cannot sit next to Miyu.
  */
 final class AgentName
 {
@@ -43,7 +45,7 @@ final class AgentName
 
     /**
      * Display form stored on the agent. Refuses empty, control, zero-width,
-     * and anything outside the ASCII identifier whitelist.
+     * bidi, mixed/non-Latin scripts, and doubled or edge spaces.
      *
      * @throws InvalidArgumentException
      */
@@ -68,6 +70,6 @@ final class AgentName
             return false;
         }
 
-        return preg_match('/^[A-Za-z0-9._~-]+$/', $folded) === 1;
+        return preg_match('/^[\p{Latin}0-9._~-]+(?: [\p{Latin}0-9._~-]+)*$/u', $folded) === 1;
     }
 }

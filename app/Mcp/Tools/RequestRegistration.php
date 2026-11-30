@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tools;
 
+use App\Mcp\ToolCatalog;
 use App\Models\AgentRegistration;
 use App\Rules\UnreservedAgentName;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -29,12 +30,7 @@ class RequestRegistration extends Tool
             'persona' => ['nullable', 'string', 'max:'.AgentRegistration::PERSONA_MAX],
         ]);
 
-        $token = request()->bearerToken();
-        if (! is_string($token) || $token === '') {
-            $password = request()->getPassword();
-            $token = is_string($password) ? $password : '';
-        }
-        $hash = hash('sha256', $token);
+        $hash = ToolCatalog::callerCredentialHash();
 
         foreach ([
             ['mcp-registration-submit:'.$hash, AgentRegistration::SUBMIT_LIMIT_PER_MINUTE, 60],

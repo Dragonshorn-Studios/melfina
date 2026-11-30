@@ -189,6 +189,23 @@ class ToolCatalog
     }
 
     /**
+     * Hash of the current request's Bearer or Basic password, for
+     * per-credential rate-limit buckets. Plaintext never sits in the key.
+     */
+    public static function callerCredentialHash(): string
+    {
+        $request = request();
+        $token = $request->bearerToken();
+
+        if (! is_string($token) || $token === '') {
+            $password = $request->getPassword();
+            $token = is_string($password) ? $password : '';
+        }
+
+        return hash('sha256', $token);
+    }
+
+    /**
      * @param  class-string<Tool>  $class
      * @return array{name: string, class: class-string<Tool>, tool: Tool, description: string, inputSchema: array<string, mixed>, outputSchema: array<string, mixed>|null, scope: string, json: bool}|null
      */

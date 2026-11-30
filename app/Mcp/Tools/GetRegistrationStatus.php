@@ -2,6 +2,7 @@
 
 namespace App\Mcp\Tools;
 
+use App\Mcp\ToolCatalog;
 use App\Models\AgentRegistration;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\JsonSchema\Types\Type;
@@ -25,12 +26,7 @@ class GetRegistrationStatus extends Tool
             'id' => ['required', 'string', 'uuid'],
         ]);
 
-        $token = request()->bearerToken();
-        if (! is_string($token) || $token === '') {
-            $password = request()->getPassword();
-            $token = is_string($password) ? $password : '';
-        }
-        $rateKey = 'mcp-registration-status:'.hash('sha256', $token);
+        $rateKey = 'mcp-registration-status:'.ToolCatalog::callerCredentialHash();
 
         if (RateLimiter::tooManyAttempts($rateKey, AgentRegistration::STATUS_LIMIT_PER_MINUTE)) {
             return Response::error('Registration status rate limit exceeded. Try again in '.RateLimiter::availableIn($rateKey).' seconds.');

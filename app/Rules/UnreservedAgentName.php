@@ -18,6 +18,8 @@ use InvalidArgumentException;
  */
 class UnreservedAgentName implements ValidationRule
 {
+    public function __construct(private readonly ?string $existingName = null) {}
+
     /**
      * Run the validation rule.
      *
@@ -25,6 +27,15 @@ class UnreservedAgentName implements ValidationRule
      */
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
+        // Description-only edits re-post the stored name. Skip the
+        // character whitelist when the fold matches so a legacy name
+        // (spaces, diacritics the old ASCII rule rejected) can still
+        // be saved. Uniqueness stays on name_key.
+        if ($this->existingName !== null
+            && AgentName::fold((string) $value) === AgentName::fold($this->existingName)) {
+            return;
+        }
+
         try {
             $display = AgentName::display((string) $value);
         } catch (InvalidArgumentException $e) {

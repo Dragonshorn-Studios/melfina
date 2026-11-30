@@ -39,8 +39,6 @@ class AgentController extends Controller
     {
         $this->authorize('viewAny', Agent::class);
 
-        AgentRegistration::expireRejected();
-
         return view('console.agents.index', [
             'agents' => Agent::query()
                 ->withCount('files')
@@ -312,7 +310,7 @@ class AgentController extends Controller
         $this->authorize('update', $agent);
 
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255', new UnreservedAgentName, new UniqueAgentClaim($agent->id)],
+            'name' => ['required', 'string', 'max:255', new UnreservedAgentName($agent->name), new UniqueAgentClaim($agent->id)],
             'description' => ['nullable', 'string', 'max:500'],
             'status' => ['required', 'string', 'in:'.Agent::STATUS_ACTIVE.','.Agent::STATUS_DISABLED],
         ]);
@@ -322,7 +320,11 @@ class AgentController extends Controller
         // The rename and the attribution carry-over are one unit — a
         // failure between the two writes would orphan `updated_by` rows
         // for good, because a retry sees no name change to carry.
-        $validated['name'] = AgentName::display($validated['name']);
+        if (AgentName::fold($validated['name']) === AgentName::fold($agent->name)) {
+            $validated['name'] = $agent->name;
+        } else {
+            $validated['name'] = AgentName::display($validated['name']);
+        }
 
         DB::transaction(function () use ($agent, $validated, $originalName): void {
             $agent->update($validated);
