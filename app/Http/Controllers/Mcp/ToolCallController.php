@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Mcp;
 use App\Http\Controllers\Controller;
 use App\Mcp\ToolCatalog;
 use App\Models\AgentApiKey;
+use App\Models\AgentRegistration;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Container\Container;
@@ -62,7 +63,7 @@ class ToolCallController extends Controller
             return $this->fail('Unknown tool.', 404);
         }
 
-        if ($request->attributes->get('agent') === null) {
+        if ($request->attributes->get('agent') === null && ! AgentRegistration::isOpenTool($tool)) {
             return $this->fail('Agent persona required.', 401);
         }
 

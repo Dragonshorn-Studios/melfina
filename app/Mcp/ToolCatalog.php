@@ -49,6 +49,8 @@ class ToolCatalog
         'read_persona' => 'persona:read',
         'update_persona' => 'persona:write',
         'list_agents' => 'agents:read',
+        'request_registration' => 'registration:write',
+        'get_registration_status' => 'registration:read',
         'list_message_recipients' => 'messages:read',
         'list_inbox' => 'messages:read',
         'list_sent_messages' => 'messages:read',
@@ -75,6 +77,7 @@ class ToolCatalog
      */
     private const JSON_TOOLS = [
         'ack_message',
+        'get_registration_status',
         'knowledge_add_alias',
         'knowledge_connect',
         'knowledge_link_persona',
@@ -91,6 +94,7 @@ class ToolCatalog
         'read_instructions',
         'read_message',
         'read_persona',
+        'request_registration',
         'send_message',
     ];
 

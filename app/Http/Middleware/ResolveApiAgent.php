@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Models\Agent;
 use App\Models\AgentApiKey;
+use App\Models\AgentRegistration;
 use App\Models\User;
 use Closure;
 use Illuminate\Http\Request;
@@ -93,6 +94,14 @@ class ResolveApiAgent
      */
     private function handleFleet(Request $request, Closure $next, ?string $persona = null): Response
     {
+        $tool = $request->route('tool');
+
+        if (is_string($tool) && AgentRegistration::isOpenTool($tool)) {
+            $request->attributes->set('fleet', true);
+
+            return $next($request);
+        }
+
         $persona ??= $request->header(self::AGENT_KEY_HEADER);
 
         if ($persona === null) {

@@ -15,6 +15,7 @@ use App\Models\AgentEnrollment;
 use App\Models\AgentEntityReference;
 use App\Models\AgentEntityReferenceKind;
 use App\Models\AgentGroup;
+use App\Models\AgentRegistration;
 use App\Models\KnowledgeEntry;
 use App\Rules\UnreservedAgentName;
 use App\Services\KnowledgeIdentityAdmin;
@@ -43,6 +44,11 @@ class AgentController extends Controller
                 ->orderBy('name')
                 ->get(),
             'enrollments' => AgentEnrollment::query()
+                ->with('agent')
+                ->orderByRaw("case status when 'pending' then 0 else 1 end")
+                ->latest()
+                ->get(),
+            'registrations' => AgentRegistration::query()
                 ->with('agent')
                 ->orderByRaw("case status when 'pending' then 0 else 1 end")
                 ->latest()

@@ -14,6 +14,7 @@ use App\Http\Controllers\Console\KnowledgeController;
 use App\Http\Controllers\Console\McpClientController;
 use App\Http\Controllers\Console\McpKeyController;
 use App\Http\Controllers\Console\MessageController;
+use App\Http\Controllers\Console\RegistrationController;
 use App\Http\Controllers\Console\SetupController;
 use App\Http\Controllers\Console\SharedSpaceController;
 use Illuminate\Support\Facades\Route;
@@ -48,6 +49,8 @@ Route::middleware(['auth', 'owner', 'schema'])->prefix('console')->name('console
     Route::delete('admin-keys/{adminKey}', [AdminKeyController::class, 'destroy'])->name('admin-keys.destroy');
     Route::post('enrollments/{enrollment}/accept', [EnrollmentController::class, 'accept'])->name('enrollments.accept');
     Route::post('enrollments/{enrollment}/revoke', [EnrollmentController::class, 'revoke'])->name('enrollments.revoke');
+    Route::post('registrations/{registration}/accept', [RegistrationController::class, 'accept'])->name('registrations.accept');
+    Route::post('registrations/{registration}/reject', [RegistrationController::class, 'reject'])->name('registrations.reject');
     Route::delete('mcp-keys/{fleetKey}', [McpKeyController::class, 'destroy'])->name('mcp-key.destroy');
     Route::get('mcp', [McpKeyController::class, 'connect'])->name('mcp.connect');
     Route::get('mcp/plugin.zip', [McpKeyController::class, 'pluginZip'])->name('mcp.plugin.zip');

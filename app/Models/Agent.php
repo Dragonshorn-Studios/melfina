@@ -77,6 +77,16 @@ class Agent extends Model
         return $this->hasMany(AgentEnrollment::class);
     }
 
+    /**
+     * Self-registration requests that created this agent on accept.
+     *
+     * @return HasMany<AgentRegistration, $this>
+     */
+    public function registrations(): HasMany
+    {
+        return $this->hasMany(AgentRegistration::class);
+    }
+
     public function entityReferences(): HasMany
     {
         return $this->hasMany(AgentEntityReference::class);
