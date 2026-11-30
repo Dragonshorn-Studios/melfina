@@ -903,7 +903,7 @@ const KnowledgeGraphSimple = {
                 return;
             }
 
-            this.centerOnNode(laid.id);
+            this.selectNode(laid);
         });
     },
 
@@ -1557,15 +1557,31 @@ const KnowledgeGraphSimple = {
             failure: 'Failed to create link.',
             onSuccess: (data) => {
                 if (data.link) {
-                    // Add new link to state
                     const link = this.toLink(data.link);
-                    this.state.links.push(link);
+                    const existingIndex = this.state.links.findIndex(
+                        (candidate) => String(candidate.id) === String(link.id),
+                    );
+                    if (existingIndex === -1) {
+                        this.state.links.push(link);
+                    } else {
+                        this.state.links[existingIndex] = link;
+                    }
 
-                    // Focus on from node
-                    this.focusNode(link.from);
+                    const endpointsLoaded = [link.from, link.to].every(
+                        (id) => this.state.nodes.some((node) => String(node.id) === String(id)),
+                    );
 
-                    // Select the new link
-                    this.selectLink(link);
+                    if (!endpointsLoaded) {
+                        this.loadData(link.from).then(() => {
+                            const reloaded = this.state.links.find(
+                                (candidate) => String(candidate.id) === String(link.id),
+                            );
+                            this.centerOnNode(link.from);
+                            this.selectLink(reloaded ?? link);
+                        });
+                    } else {
+                        this.selectLink(link);
+                    }
 
                     this.showStatus(data.message || 'Link created.', 'success');
                 }
@@ -1707,6 +1723,7 @@ const KnowledgeGraphSimple = {
                     String(l.from) !== id && String(l.to) !== id
                 );
 
+                this.renderEntityList();
                 this.clearSelection();
 
                 this.showStatus(data.message || 'Node deleted.', 'success');

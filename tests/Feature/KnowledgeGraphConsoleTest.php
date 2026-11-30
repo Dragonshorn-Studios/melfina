@@ -148,6 +148,7 @@ it('sends the viewer writes in a shape php can parse', function () {
     $focus = $matches[0] ?? '';
 
     expect($focus)->toContain('this.loadData(nodeId)')
+        ->and($focus)->toContain('this.selectNode(laid)')
         ->and($focus)->not->toContain('if (!node) return;');
 });
 
