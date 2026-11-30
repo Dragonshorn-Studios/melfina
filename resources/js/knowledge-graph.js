@@ -276,9 +276,10 @@ const KnowledgeGraphSimple = {
                 this.state.nodes = data.nodes || [];
                 this.state.links = data.links || [];
                 
-                // Update focus if needed
-                if (focusId && !this.state.nodes.some(n => String(n.id) === String(focusId))) {
-                    this.state.focusId = this.state.nodes[0]?.id || null;
+                // A missing focus id must stay unfocused — not jump to
+                // nodes[0] and rewrite the share URL.
+                if (focus && !this.state.nodes.some(n => String(n.id) === String(focus))) {
+                    this.state.focusId = null;
                 }
                 
                 // Apply layout

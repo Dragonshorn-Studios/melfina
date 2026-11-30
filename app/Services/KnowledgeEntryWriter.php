@@ -79,8 +79,9 @@ class KnowledgeEntryWriter
         }
 
         if ($allowRename && $renameTo !== null && trim($renameTo) !== '') {
+            $target = trim($renameTo);
             $collision = KnowledgeEntry::query()
-                ->where('name_lower', KnowledgeName::normalize(trim($renameTo)))
+                ->where('name_lower', KnowledgeName::normalize($target))
                 ->when($entryId, fn ($q) => $q->whereKeyNot($entryId))
                 ->first();
             if ($collision !== null) {
@@ -88,6 +89,25 @@ class KnowledgeEntryWriter
                     ok: false,
                     error: "'{$collision->name}' already uses this name.",
                     code: 'name_taken',
+                );
+            }
+
+            $resolvedRename = $this->resolver->resolve($context, query: $target);
+            if (in_array($resolvedRename->status->value, ['ambiguous', 'inconsistent', 'conflict'], true)) {
+                return new KnowledgeWriteResult(
+                    ok: false,
+                    error: $resolvedRename->error,
+                    code: $resolvedRename->code,
+                    candidates: $resolvedRename->candidates,
+                );
+            }
+            if ($resolvedRename->found() && $resolvedRename->entry !== null
+                && ($entryId === null || (int) $resolvedRename->entry->id !== (int) $entryId)) {
+                return new KnowledgeWriteResult(
+                    ok: false,
+                    entry: $resolvedRename->entry,
+                    error: "'{$resolvedRename->entry->name}' already exists — update that entry instead of creating a second one.",
+                    code: 'already_exists',
                 );
             }
         }

@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\KnowledgeEntry;
+use App\Models\KnowledgeIdentifier;
 use App\Models\User;
 
 beforeEach(function () {
@@ -134,6 +135,31 @@ it('shows version history and deletes an entry with its history', function () {
 
     expect(KnowledgeEntry::count())->toBe(0)
         ->and($entry->versions()->count())->toBe(0); // cascaded
+});
+
+it('refuses to rename an entry onto another entry\'s alias', function () {
+    $entry = KnowledgeEntry::create([
+        'name' => 'Yukine', 'name_lower' => 'yukine', 'type' => 'project',
+        'summary' => 'x', 'state' => '', 'updated_by' => 'seed', 'aliases' => [], 'related' => [],
+    ]);
+    $other = KnowledgeEntry::create([
+        'name' => 'Botbox', 'name_lower' => 'botbox', 'type' => 'service',
+        'summary' => 'x', 'state' => '', 'updated_by' => 'seed', 'aliases' => [], 'related' => [],
+    ]);
+    KnowledgeIdentifier::factory()->create([
+        'entry_id' => $other->id,
+        'value' => 'Yuki',
+        'normalized_value' => 'yuki',
+    ]);
+
+    $this->actingAs($this->owner)
+        ->put(route('console.knowledge.update', $entry), [
+            'name' => 'Yuki',
+            'type' => 'project',
+        ])
+        ->assertSessionHasErrors('name');
+
+    expect($entry->fresh()->name)->toBe('Yukine');
 });
 
 it('refuses to rename an entry onto the operator token', function () {
