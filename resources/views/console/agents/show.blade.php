@@ -16,6 +16,10 @@
                 <dd class="text-cream">{{ $agent->description ?: '—' }}</dd>
             </div>
             <div class="flex gap-4">
+                <dt class="w-28 text-steel">platform</dt>
+                <dd class="text-cream">{{ $agent->platform ?: 'unset — use ImpPost' }}</dd>
+            </div>
+            <div class="flex gap-4">
                 <dt class="w-28 text-steel">created</dt>
                 <dd class="text-cream">{{ $agent->created_at->toDateTimeString() }}</dd>
             </div>

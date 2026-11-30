@@ -525,7 +525,8 @@ You are {$agent->name}. This plugin connects you to your own Melfina brain.
 
 - `read_instructions` — your layered instructions; read them when you need your standing orders.
 - `list_files` / `read_file` / `write_file` — your private tree. Nobody else can see or touch it.
-- `list_shared` / `read_shared` / `write_shared` — shared spaces you hold an ACL grant on.
+- `list_shared` / `read_shared` / `write_shared` — shared spaces you hold an ACL grant on. Names and paths only — not members or grants.
+- `list_my_groups` / `list_group_members` — owner groups you belong to, and those groups' members with a reachability hint (`channel`: `local` for grok-bot, `imppost` for other, `unknown` when unset — use ImpPost).
 - `knowledge_lookup` / `knowledge_search` / `knowledge_upsert` / `knowledge_connect` — the shared internal knowledge graph; names, aliases, and this agent's contextual titles resolve to the same canonical entity. Check it before any external search, and write typed links with the event that justified them. Do not invent a form of address from lookup results — follow your instructions.
 
 Your persona comes from your name wired into this plugin's MCP headers —
@@ -563,7 +564,8 @@ percent-encode `:` or `@` (`ops:pilot` → `ops%3Apilot`).
 
 - `read_instructions` — your layered instructions; read them when you need your standing orders.
 - `list_files` / `read_file` / `write_file` — your private tree. Nobody else can see or touch it.
-- `list_shared` / `read_shared` / `write_shared` — shared spaces you hold an ACL grant on.
+- `list_shared` / `read_shared` / `write_shared` — shared spaces you hold an ACL grant on. Names and paths only — not members or grants.
+- `list_my_groups` / `list_group_members` — owner groups you belong to, and those groups' members with a reachability hint (`channel`: `local` for grok-bot, `imppost` for other, `unknown` when unset — use ImpPost).
 - `knowledge_lookup` / `knowledge_search` / `knowledge_upsert` / `knowledge_connect` — the shared internal knowledge graph; names, aliases, and this agent's contextual titles resolve to the same canonical entity. Check it before any external search, and write typed links with the event that justified them. Do not invent a form of address from lookup results — follow your instructions.
 
 Never paste the plugin URL or the fleet key into chat or code.
@@ -670,7 +672,8 @@ it as the Basic username — `https://NAME:<key>@host/mcp`, percent-encode
 
 - `read_instructions` — your layered instructions; read them when you need your standing orders.
 - `list_files` / `read_file` / `write_file` — your private tree. Nobody else can see or touch it.
-- `list_shared` / `read_shared` / `write_shared` — shared spaces you hold an ACL grant on.
+- `list_shared` / `read_shared` / `write_shared` — shared spaces you hold an ACL grant on. Names and paths only — not members or grants.
+- `list_my_groups` / `list_group_members` — owner groups you belong to, and those groups' members with a reachability hint (`channel`: `local` for grok-bot, `imppost` for other, `unknown` when unset — use ImpPost).
 - `knowledge_lookup` / `knowledge_search` / `knowledge_upsert` / `knowledge_connect` — the shared internal knowledge graph; names, aliases, and this agent's contextual titles resolve to the same canonical entity. Check it before any external search, and write typed links with the event that justified them. Do not invent a form of address from lookup results — follow your instructions.
 
 Never paste your key or a filled-in mcp.json into chat or code.

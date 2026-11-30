@@ -26,11 +26,12 @@ use InvalidArgumentException;
  * @property string $name
  * @property string $description
  * @property string|null $persona
+ * @property string|null $platform
  * @property string $status
  * @property string|null $claim
  * @property int|null $agent_id
  */
-#[Fillable(['uuid', 'name', 'description', 'persona', 'status', 'claim', 'agent_id'])]
+#[Fillable(['uuid', 'name', 'description', 'persona', 'platform', 'status', 'claim', 'agent_id'])]
 class AgentRegistration extends Model
 {
     /** @use HasFactory<AgentRegistrationFactory> */
@@ -104,7 +105,7 @@ class AgentRegistration extends Model
      *
      * @throws InvalidArgumentException
      */
-    public static function submit(string $name, string $description, ?string $persona): self
+    public static function submit(string $name, string $description, ?string $persona, ?string $platform = null): self
     {
         self::expireRejected();
 
@@ -133,6 +134,7 @@ class AgentRegistration extends Model
                 'name' => $display,
                 'description' => $description,
                 'persona' => $persona,
+                'platform' => $platform,
                 'status' => self::STATUS_PENDING,
                 'claim' => $claim,
             ]);
@@ -142,15 +144,16 @@ class AgentRegistration extends Model
     }
 
     /**
-     * Create the agent from this pending row. The submitted fields are
-     * copied as-is (untrusted input the owner already reviewed); no
-     * existing agent is updated.
+     * Create the agent from this pending row. Name, description, and
+     * persona are copied as-is (untrusted input the owner already
+     * reviewed). Platform is the owner's final choice, not the
+     * registrant suggestion. No existing agent is updated.
      *
      * @throws InvalidArgumentException
      */
-    public function accept(): Agent
+    public function accept(?string $platform = null): Agent
     {
-        $agent = DB::transaction(function (): Agent {
+        $agent = DB::transaction(function () use ($platform): Agent {
             $locked = static::query()
                 ->whereKey($this->id)
                 ->where('status', self::STATUS_PENDING)
@@ -179,6 +182,7 @@ class AgentRegistration extends Model
                     'status' => Agent::STATUS_ACTIVE,
                     'description' => $locked->description,
                     'persona' => $locked->persona,
+                    'platform' => $platform,
                 ]);
             } catch (UniqueConstraintViolationException) {
                 throw new InvalidArgumentException('An agent with this name already exists.');
