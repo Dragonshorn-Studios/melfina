@@ -139,7 +139,6 @@ class ConsoleNavigation
         $rows = $this->rowsByKey($user)
             ->filter(fn (ConsoleNavigationItem $row) => $row->item_type === $type && $row->{$field} !== null)
             ->sortByDesc(fn (ConsoleNavigationItem $row) => $row->{$field})
-            ->take($limit)
             ->values();
 
         if ($rows->isEmpty()) {
@@ -151,9 +150,28 @@ class ConsoleNavigation
             ->get()
             ->keyBy('id');
 
+        $missingIds = $rows->pluck('item_id')->diff($models->keys())->values();
+
+        if ($missingIds->isNotEmpty()) {
+            ConsoleNavigationItem::query()
+                ->where('user_id', $user->id)
+                ->where('item_type', $type)
+                ->whereIn('item_id', $missingIds)
+                ->delete();
+
+            $rows = $rows->reject(fn (ConsoleNavigationItem $row) => in_array($row->item_id, $missingIds->all()))->values();
+
+            if (isset($this->rowsByUser[$user->id])) {
+                $this->rowsByUser[$user->id] = $this->rowsByUser[$user->id]
+                    ->reject(fn (ConsoleNavigationItem $row) => $row->item_type === $type && in_array($row->item_id, $missingIds->all()))
+                    ->keyBy(fn (ConsoleNavigationItem $item) => $item->item_type.':'.$item->item_id);
+            }
+        }
+
         return $rows
             ->map(fn (ConsoleNavigationItem $row) => $models->get($row->item_id))
             ->filter()
+            ->take($limit)
             ->values();
     }
 

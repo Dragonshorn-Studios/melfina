@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\Agent;
+use App\Models\AgentGroup;
 use App\Models\ConsoleNavigationItem;
 use App\Models\Instruction;
 use App\Models\KnowledgeEntry;
@@ -8,6 +9,7 @@ use App\Models\SharedSpace;
 use App\Models\User;
 use App\Models\VfsFile;
 use App\Support\ConsoleNavigation;
+use Illuminate\Http\UploadedFile;
 
 beforeEach(function () {
     $this->owner = User::factory()->owner()->create();
@@ -91,6 +93,126 @@ it('records opened agents and knowledge entries as recent navigation items', fun
         ->assertSee('recent knowledge')
         ->assertSee($this->agent->name)
         ->assertSee('Docking checklist');
+});
+
+it('stars shared spaces and groups into their navigation sections', function () {
+    $space = SharedSpace::factory()->create(['name' => 'fleet-ops']);
+    $group = AgentGroup::query()->create(['name' => 'navigation-wing']);
+
+    $this->actingAs($this->owner)
+        ->from(route('console.shared.index'))
+        ->post(route('console.navigation.star', ['type' => ConsoleNavigation::TYPE_SHARED, 'id' => $space->id]))
+        ->assertRedirect(route('console.shared.index'));
+
+    $this->actingAs($this->owner)
+        ->from(route('console.groups.index'))
+        ->post(route('console.navigation.star', ['type' => ConsoleNavigation::TYPE_GROUP, 'id' => $group->id]))
+        ->assertRedirect(route('console.groups.index'));
+
+    $this->actingAs($this->owner)
+        ->get(route('console.shared.index'))
+        ->assertOk()
+        ->assertSee('starred spaces')
+        ->assertSee('fleet-ops');
+
+    $this->actingAs($this->owner)
+        ->get(route('console.groups.index'))
+        ->assertOk()
+        ->assertSee('starred groups')
+        ->assertSee('navigation-wing');
+});
+
+it('records groups as recent and keeps stars when entities are viewed', function () {
+    $group = AgentGroup::query()->create(['name' => 'navigation-wing']);
+
+    $this->actingAs($this->owner)
+        ->post(route('console.navigation.star', ['type' => ConsoleNavigation::TYPE_AGENT, 'id' => $this->agent->id]));
+
+    $this->actingAs($this->owner)
+        ->get(route('console.groups.edit', $group))
+        ->assertOk();
+
+    $this->actingAs($this->owner)
+        ->get(route('console.agents.show', $this->agent))
+        ->assertOk();
+
+    expect(ConsoleNavigationItem::query()
+        ->where('item_type', ConsoleNavigation::TYPE_GROUP)
+        ->where('item_id', $group->id)
+        ->whereNotNull('last_viewed_at')
+        ->exists())->toBeTrue()
+        ->and(ConsoleNavigationItem::query()
+            ->where('item_type', ConsoleNavigation::TYPE_AGENT)
+            ->where('item_id', $this->agent->id)
+            ->whereNotNull('starred_at')
+            ->whereNotNull('last_viewed_at')
+            ->exists())->toBeTrue();
+
+    $this->actingAs($this->owner)
+        ->get(route('console.agents.index'))
+        ->assertOk()
+        ->assertSee('recent groups')
+        ->assertSee('navigation-wing');
+});
+
+it('does not record writes or non-html entity responses as recent items', function () {
+    $group = AgentGroup::query()->create(['name' => 'navigation-wing']);
+
+    $this->actingAs($this->owner)
+        ->put(route('console.groups.update', $group), [
+            'name' => 'navigation-wing',
+            'preamble' => '',
+            'main_person_entry_id' => '',
+            'agents' => [],
+        ])
+        ->assertRedirect();
+
+    $space = SharedSpace::factory()->create();
+
+    $this->actingAs($this->owner)
+        ->post(route('console.shared.upload', $space), [
+            'file' => UploadedFile::fake()->createWithContent('logo.png', 'png'),
+        ])->assertRedirect();
+
+    $this->actingAs($this->owner)
+        ->get(route('console.shared.file.raw', ['shared' => $space, 'path' => 'logo.png']))
+        ->assertOk();
+
+    expect(ConsoleNavigationItem::query()
+        ->whereNotNull('last_viewed_at')
+        ->exists())->toBeFalse();
+});
+
+it('prunes deleted entities without hiding older recent rows', function () {
+    $older = KnowledgeEntry::factory()->create(['name' => 'Older runbook']);
+    $deleted = KnowledgeEntry::factory()->create(['name' => 'Deleted runbook']);
+
+    ConsoleNavigationItem::query()->create([
+        'user_id' => $this->owner->id,
+        'item_type' => ConsoleNavigation::TYPE_KNOWLEDGE,
+        'item_id' => $older->id,
+        'last_viewed_at' => now()->subMinute(),
+    ]);
+    ConsoleNavigationItem::query()->create([
+        'user_id' => $this->owner->id,
+        'item_type' => ConsoleNavigation::TYPE_KNOWLEDGE,
+        'item_id' => $deleted->id,
+        'last_viewed_at' => now(),
+    ]);
+
+    $deleted->delete();
+
+    $this->actingAs($this->owner)
+        ->get(route('console.knowledge.index'))
+        ->assertOk()
+        ->assertSee('recent knowledge')
+        ->assertSee('Older runbook')
+        ->assertDontSee('Deleted runbook');
+
+    expect(ConsoleNavigationItem::query()
+        ->where('item_type', ConsoleNavigation::TYPE_KNOWLEDGE)
+        ->where('item_id', $deleted->id)
+        ->exists())->toBeFalse();
 });
 
 it('folds the global files and instructions indexes into the agent list', function () {
