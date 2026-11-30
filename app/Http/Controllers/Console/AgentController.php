@@ -65,6 +65,7 @@ class AgentController extends Controller
                         ->get()
                 ),
             'apiScopes' => app(ToolCatalog::class)->scopeChoices(),
+            'platforms' => AgentPlatform::cases(),
         ]);
     }
 

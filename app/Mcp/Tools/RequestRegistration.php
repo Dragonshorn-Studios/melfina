@@ -3,11 +3,13 @@
 namespace App\Mcp\Tools;
 
 use App\Mcp\ToolCatalog;
+use App\Models\AgentPlatform;
 use App\Models\AgentRegistration;
 use App\Rules\UnreservedAgentName;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
 use Illuminate\JsonSchema\Types\Type;
 use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Validation\Rule;
 use InvalidArgumentException;
 use Laravel\Mcp\Request;
 use Laravel\Mcp\Response;
@@ -28,6 +30,7 @@ class RequestRegistration extends Tool
             'name' => ['required', 'string', 'max:'.AgentRegistration::NAME_MAX, new UnreservedAgentName],
             'description' => ['required', 'string', 'max:'.AgentRegistration::DESCRIPTION_MAX],
             'persona' => ['nullable', 'string', 'max:'.AgentRegistration::PERSONA_MAX],
+            'platform' => ['nullable', 'string', Rule::in(AgentPlatform::values())],
         ]);
 
         $hash = ToolCatalog::callerCredentialHash();
@@ -49,11 +52,15 @@ class RequestRegistration extends Tool
         $persona = $request->get('persona');
         $persona = is_string($persona) && $persona !== '' ? $persona : null;
 
+        $platform = $request->get('platform');
+        $platform = is_string($platform) && $platform !== '' ? $platform : null;
+
         try {
             $registration = AgentRegistration::submit(
                 (string) $request->get('name'),
                 (string) $request->get('description'),
                 $persona,
+                $platform,
             );
         } catch (InvalidArgumentException $e) {
             return Response::error($e->getMessage());
@@ -75,6 +82,7 @@ class RequestRegistration extends Tool
             'name' => $schema->string()->description('The agent name you want to register as. Must not match an existing agent or another pending request.')->required(),
             'description' => $schema->string()->description('Short public description of who you are.')->required(),
             'persona' => $schema->string()->description('Optional persona text the owner will store on the agent if they accept.'),
+            'platform' => $schema->string()->description('Optional reachability platform suggestion for the owner: grok-bot or other. The owner keeps or changes this on accept; unset stays unknown (use ImpPost).'),
         ];
     }
 }

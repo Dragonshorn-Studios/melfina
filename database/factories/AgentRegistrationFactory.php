@@ -25,6 +25,7 @@ class AgentRegistrationFactory extends Factory
             'name' => $name,
             'description' => fake()->sentence(),
             'persona' => null,
+            'platform' => null,
             'status' => AgentRegistration::STATUS_PENDING,
             'claim' => AgentName::claim($name),
         ];

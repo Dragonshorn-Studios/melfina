@@ -3,25 +3,37 @@
 namespace App\Http\Controllers\Console;
 
 use App\Http\Controllers\Controller;
+use App\Models\AgentPlatform;
 use App\Models\AgentRegistration;
 use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use InvalidArgumentException;
 
 /**
  * Owner decision over a self-registration request: accept creates the
  * agent with the submitted name, description, and persona; reject
- * creates nothing. One click either way — the owner does not edit the
- * untrusted fields here (they can edit the agent afterwards).
+ * creates nothing. Platform is a registrant suggestion — the owner
+ * keeps or changes it on accept, and that final choice is copied to
+ * the agent. Other untrusted fields are not edited here.
  */
 class RegistrationController extends Controller
 {
-    public function accept(AgentRegistration $registration): RedirectResponse
+    public function accept(Request $request, AgentRegistration $registration): RedirectResponse
     {
         $this->authorize('update', $registration);
 
+        $validated = $request->validate([
+            'platform' => ['nullable', 'string', Rule::in(AgentPlatform::values())],
+        ]);
+
+        $platform = $request->exists('platform')
+            ? ($validated['platform'] ?? null)
+            : $registration->platform;
+
         try {
-            $registration->accept();
+            $registration->accept($platform);
         } catch (InvalidArgumentException $e) {
             throw ValidationException::withMessages([
                 'registration' => $e->getMessage(),

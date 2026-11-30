@@ -3,6 +3,7 @@
 use App\Models\Agent;
 use App\Models\AgentApiKey;
 use App\Models\AgentEnrollment;
+use App\Models\AgentPlatform;
 use App\Models\AgentRegistration;
 use App\Models\User;
 use App\Support\AgentName;
@@ -189,7 +190,7 @@ it('grants a pending request no access to mailboxes, spaces, or agent data', fun
         'description' => 'a new navigator',
     ]);
 
-    foreach (['list_files', 'list_inbox', 'list_shared', 'list_agents', 'read_persona'] as $tool) {
+    foreach (['list_files', 'list_inbox', 'list_shared', 'list_agents', 'list_my_groups', 'list_group_members', 'read_persona'] as $tool) {
         ($this->mcpCall)($tool, ['name' => 'newbot'])
             ->assertUnauthorized()
             ->assertJson(['error' => 'agent persona required']);
@@ -692,6 +693,97 @@ it('lists pending registrations plus the last decided ones in the console', func
     foreach ($hidden as $row) {
         expect($html)->not->toContain(e($row->name));
     }
+});
+
+it('copies the suggested platform onto the agent when the owner keeps it on accept', function () {
+    ($this->mcpJson)('request_registration', [
+        'name' => 'newbot',
+        'description' => 'a new navigator',
+        'platform' => AgentPlatform::GrokBot->value,
+    ]);
+
+    expect(AgentRegistration::sole()->platform)->toBe(AgentPlatform::GrokBot->value);
+
+    $this->actingAs($this->owner)
+        ->post(route('console.registrations.accept', AgentRegistration::sole()), [
+            'platform' => AgentPlatform::GrokBot->value,
+        ])
+        ->assertRedirect(route('console.agents.index'))
+        ->assertSessionHasNoErrors();
+
+    expect(Agent::query()->where('name', 'newbot')->sole()->platform)->toBe(AgentPlatform::GrokBot->value)
+        ->and(AgentRegistration::sole()->platform)->toBe(AgentPlatform::GrokBot->value);
+});
+
+it('lets the owner override the suggested platform on accept', function () {
+    ($this->mcpJson)('request_registration', [
+        'name' => 'newbot',
+        'description' => 'a new navigator',
+        'platform' => AgentPlatform::GrokBot->value,
+    ]);
+
+    $this->actingAs($this->owner)
+        ->post(route('console.registrations.accept', AgentRegistration::sole()), [
+            'platform' => AgentPlatform::Other->value,
+        ])
+        ->assertRedirect(route('console.agents.index'))
+        ->assertSessionHasNoErrors();
+
+    expect(Agent::query()->where('name', 'newbot')->sole()->platform)->toBe(AgentPlatform::Other->value)
+        ->and(AgentRegistration::sole()->platform)->toBe(AgentPlatform::GrokBot->value);
+});
+
+it('rejects an invalid platform on request_registration', function () {
+    $result = ($this->mcpJson)('request_registration', [
+        'name' => 'newbot',
+        'description' => 'a new navigator',
+        'platform' => 'imppost',
+    ]);
+
+    expect($result['isError'] ?? false)->toBeTrue()
+        ->and(AgentRegistration::count())->toBe(0);
+
+    ($this->http)('request_registration', [
+        'name' => 'newbot',
+        'description' => 'a new navigator',
+        'platform' => 'local',
+    ])->assertUnprocessable();
+
+    expect(AgentRegistration::count())->toBe(0);
+});
+
+it('rejects an invalid platform on accept', function () {
+    ($this->mcpJson)('request_registration', [
+        'name' => 'newbot',
+        'description' => 'a new navigator',
+        'platform' => AgentPlatform::GrokBot->value,
+    ]);
+
+    $this->actingAs($this->owner)
+        ->post(route('console.registrations.accept', AgentRegistration::sole()), [
+            'platform' => 'imppost',
+        ])
+        ->assertSessionHasErrors('platform');
+
+    expect(Agent::query()->where('name', 'newbot')->exists())->toBeFalse()
+        ->and(AgentRegistration::sole()->isPending())->toBeTrue()
+        ->and(AgentRegistration::sole()->platform)->toBe(AgentPlatform::GrokBot->value);
+});
+
+it('shows the suggested platform and a keep-or-change select in the console', function () {
+    ($this->mcpJson)('request_registration', [
+        'name' => 'newbot',
+        'description' => 'a new navigator',
+        'platform' => AgentPlatform::GrokBot->value,
+    ]);
+
+    $this->actingAs($this->owner)
+        ->get(route('console.agents.index'))
+        ->assertOk()
+        ->assertSee('suggested platform: grok-bot')
+        ->assertSee('name="platform"', false)
+        ->assertSee('value="grok-bot"', false)
+        ->assertSee('value="other"', false);
 });
 
 it('escapes the reject confirm dialog once', function () {
