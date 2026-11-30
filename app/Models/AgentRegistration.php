@@ -262,6 +262,12 @@ class AgentRegistration extends Model
         return AgentEnrollment::query()
             ->where('status', AgentEnrollment::STATUS_PENDING)
             ->get(['name'])
-            ->contains(fn (AgentEnrollment $enrollment): bool => AgentName::claim($enrollment->name) === $claim);
+            ->contains(function (AgentEnrollment $enrollment) use ($claim): bool {
+                try {
+                    return AgentName::claim($enrollment->name) === $claim;
+                } catch (InvalidArgumentException) {
+                    return false;
+                }
+            });
     }
 }

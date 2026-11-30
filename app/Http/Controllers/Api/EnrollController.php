@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\AgentApiKey;
 use App\Models\AgentEnrollKey;
 use App\Models\AgentEnrollment;
+use App\Rules\UnreservedAgentName;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -32,7 +33,7 @@ class EnrollController extends Controller
 
         $validated = $request->validate([
             'id' => ['required', 'string', 'max:64', 'regex:/^[A-Za-z0-9_.:@-]+$/'],
-            'name' => ['required', 'string', 'max:255'],
+            'name' => ['required', 'string', 'max:255', new UnreservedAgentName],
         ]);
 
         // A leaked enroll key can still only spam pending rows, never

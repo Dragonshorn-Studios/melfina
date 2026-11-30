@@ -21,7 +21,12 @@ return new class extends Migration
         $taken = [];
 
         foreach (DB::table('agents')->orderBy('id')->get(['id', 'name']) as $row) {
-            $claim = AgentName::claim((string) $row->name);
+            try {
+                $claim = AgentName::claim((string) $row->name);
+            } catch (InvalidArgumentException) {
+                $claim = '';
+            }
+
             if ($claim === '') {
                 $claim = 'agent-'.$row->id;
             }

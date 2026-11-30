@@ -5,6 +5,7 @@ use App\Models\AgentApiKey;
 use App\Models\AgentEnrollKey;
 use App\Models\AgentEnrollment;
 use App\Models\User;
+use App\Support\AgentName;
 
 beforeEach(function () {
     $this->owner = User::factory()->owner()->create();
@@ -59,6 +60,42 @@ it('validates id and name only after the secret checks out', function () {
         ->assertJsonValidationErrorFor('id');
     $this->postJson('/api/enroll', ['secret' => $this->enrollKey, 'id' => 'sess-1'])
         ->assertJsonValidationErrorFor('name');
+});
+
+it('rejects an enrollment name whose case-fold exceeds the name_key column', function () {
+    $this->postJson('/api/enroll', [
+        'secret' => $this->enrollKey,
+        'id' => 'sess-1',
+        'name' => str_repeat('İ', AgentName::MAX_LENGTH),
+    ])->assertUnprocessable()
+        ->assertJsonValidationErrors('name');
+
+    expect(AgentEnrollment::count())->toBe(0);
+});
+
+it('rejects an enrollment name with invalid UTF-8', function () {
+    $this->withHeaders(['Accept' => 'application/json'])
+        ->post('/api/enroll', [
+            'secret' => $this->enrollKey,
+            'id' => 'sess-1',
+            'name' => "ab\xFF",
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('name');
+
+    expect(AgentEnrollment::count())->toBe(0);
+});
+
+it('renders the agents console when a pending enrollment has an unfoldable name', function () {
+    AgentEnrollment::create([
+        'remote_id' => 'sess-bad',
+        'name' => str_repeat('İ', AgentName::MAX_LENGTH),
+        'status' => AgentEnrollment::STATUS_PENDING,
+    ]);
+
+    $this->actingAs($this->owner)
+        ->get(route('console.agents.index'))
+        ->assertOk();
 });
 
 // ── accept → minted key ─────────────────────────────────────────────

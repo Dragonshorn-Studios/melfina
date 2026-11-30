@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use InvalidArgumentException;
 
 /**
  * Runtime report-in via POST /api/enroll (`melfe_` key + `remote_id`).
@@ -73,7 +74,11 @@ class AgentEnrollment extends Model
      */
     public function claimedAgentExists(): bool
     {
-        $claim = AgentName::claim($this->name);
+        try {
+            $claim = AgentName::claim($this->name);
+        } catch (InvalidArgumentException) {
+            return false;
+        }
 
         return $claim !== '' && Agent::query()->where('name_key', $claim)->exists();
     }

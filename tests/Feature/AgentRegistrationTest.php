@@ -599,6 +599,22 @@ it('maps a unique-constraint race on accept to a name-exists error', function ()
     expect($registration->fresh()->isPending())->toBeTrue();
 });
 
+it('does not treat an unfoldable pending enrollment as a name collision', function () {
+    AgentEnrollment::create([
+        'remote_id' => 'sess-bad',
+        'name' => str_repeat('İ', AgentName::MAX_LENGTH),
+        'status' => AgentEnrollment::STATUS_PENDING,
+    ]);
+
+    $payload = ($this->mcpJson)('request_registration', [
+        'name' => 'newbot',
+        'description' => 'n',
+    ]);
+
+    expect($payload['status'] ?? null)->toBe('pending')
+        ->and(AgentRegistration::count())->toBe(1);
+});
+
 it('refuses submit when a pending enrollment already uses the name', function () {
     AgentEnrollment::create([
         'remote_id' => 'sess-pending',
