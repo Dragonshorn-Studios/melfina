@@ -102,6 +102,26 @@ const KnowledgeGraphSimple = {
         };
     },
 
+    // Query ids and path segments must be digits. `?link=../entries/42`
+    // must not become a fetch to `/entries/42`.
+    numericId(value) {
+        if (value === null || value === undefined) {
+            return null;
+        }
+
+        const raw = String(value).trim();
+
+        return /^\d+$/.test(raw) ? raw : null;
+    },
+
+    linkUrl(linkId, suffix = '') {
+        return `/api/v1/knowledge/links/${encodeURIComponent(linkId)}${suffix}`;
+    },
+
+    entryUrl(entryId) {
+        return `/api/v1/knowledge/entries/${encodeURIComponent(entryId)}`;
+    },
+
     // The one write path: it sends the request, reports a refused write
     // the way every panel does, and hands a successful answer to the
     // caller. `formId` lights the submit button while the request runs.
@@ -231,16 +251,20 @@ const KnowledgeGraphSimple = {
             // the API is not asked for a constellation around nodes[0],
             // the URL is not rewritten with ?focus=, and the spiral
             // layout stays in effect.
-            this.state.focusId = this.elements.root.dataset.focus || null;
-            this.state.selectedLinkId = this.elements.root.dataset.link || '';
+            this.state.focusId = this.numericId(this.elements.root.dataset.focus);
+            const linkId = this.numericId(this.elements.root.dataset.link);
+            this.state.selectedLinkId = (linkId && this.state.links.some(
+                (link) => String(link.id) === linkId,
+            )) ? linkId : null;
         }
     },
 
     async loadData(focusId = null) {
         try {
             const params = new URLSearchParams();
-            if (focusId || this.state.focusId) {
-                params.set('focus', focusId || this.state.focusId);
+            const focus = this.numericId(focusId) ?? this.numericId(this.state.focusId);
+            if (focus) {
+                params.set('focus', focus);
             }
             params.set('hops', '2');
             params.set('limit', '250');
@@ -269,6 +293,8 @@ const KnowledgeGraphSimple = {
                     );
                     if (selectedLink) {
                         this.showLink(selectedLink);
+                    } else {
+                        this.state.selectedLinkId = null;
                     }
                 }
             } else {
@@ -323,9 +349,6 @@ const KnowledgeGraphSimple = {
         
         // Keyboard shortcuts
         document.addEventListener('keydown', (e) => this.handleKeyDown(e));
-        
-        // URL sync
-        window.addEventListener('popstate', () => this.handlePopState());
         
         // Form handlers
         this.setupFormHandlers();
@@ -617,38 +640,19 @@ const KnowledgeGraphSimple = {
     updateURL() {
         const url = new URL(window.location.href);
         
-        if (this.state.focusId) {
+        if (this.numericId(this.state.focusId)) {
             url.searchParams.set('focus', this.state.focusId);
         } else {
             url.searchParams.delete('focus');
         }
         
-        if (this.state.selectedLinkId) {
+        if (this.numericId(this.state.selectedLinkId)) {
             url.searchParams.set('link', this.state.selectedLinkId);
         } else {
             url.searchParams.delete('link');
         }
         
         history.replaceState({}, '', url);
-    },
-
-    handlePopState() {
-        const url = new URL(window.location.href);
-        const focus = url.searchParams.get('focus');
-        const link = url.searchParams.get('link');
-        
-        if (focus) {
-            this.state.focusId = focus;
-            this.loadData(focus);
-        }
-        
-        if (link) {
-            this.state.selectedLinkId = link;
-            const selectedLink = this.state.links.find(l => String(l.id) === link);
-            if (selectedLink) {
-                this.showLink(selectedLink);
-            }
-        }
     },
 
     clearSelection() {
@@ -672,7 +676,7 @@ const KnowledgeGraphSimple = {
     },
 
     selectLink(link) {
-        this.state.selectedLinkId = String(link.id);
+        this.state.selectedLinkId = this.numericId(link.id);
         this.state.selectedNodeId = null;
         
         this.updateURL();
@@ -712,7 +716,12 @@ const KnowledgeGraphSimple = {
             if (nameEl) nameEl.textContent = node.name;
             if (metaEl) metaEl.textContent = node.type;
             if (summaryEl) summaryEl.textContent = node.summary || '';
-            if (editEl) editEl.href = `/console/knowledge/${node.id}/edit`;
+            if (editEl) {
+                const nodeId = this.numericId(node.id);
+                editEl.href = nodeId
+                    ? `/console/knowledge/${encodeURIComponent(nodeId)}/edit`
+                    : '#';
+            }
             if (newFromEl) newFromEl.value = node.name;
         }
     },
@@ -753,7 +762,10 @@ const KnowledgeGraphSimple = {
                 const form = document.getElementById(id);
                 if (form) {
                     const template = form.dataset.actionTemplate || form.action;
-                    form.action = template.replace(/\/0(\/|$)/, `/${link.id}$1`);
+                    const linkId = this.numericId(link.id);
+                    if (linkId) {
+                        form.action = template.replace(/\/0(\/|$)/, `/${encodeURIComponent(linkId)}$1`);
+                    }
                 }
             }
 
@@ -1278,7 +1290,7 @@ const KnowledgeGraphSimple = {
         e.preventDefault();
 
         const form = e.target;
-        const linkId = this.state.selectedLinkId;
+        const linkId = this.numericId(this.state.selectedLinkId);
 
         if (!linkId) return;
 
@@ -1288,7 +1300,7 @@ const KnowledgeGraphSimple = {
             [...new FormData(form).entries()].filter(([key]) => key !== '_token')
         );
 
-        await this.write(`/api/v1/knowledge/links/${linkId}`, {
+        await this.write(this.linkUrl(linkId), {
             method: 'PUT',
             headers: this.getJsonHeaders(),
             body: JSON.stringify(payload),
@@ -1316,10 +1328,10 @@ const KnowledgeGraphSimple = {
     async handleConfirmLinkSubmit(e) {
         e.preventDefault();
 
-        const linkId = this.state.selectedLinkId;
+        const linkId = this.numericId(this.state.selectedLinkId);
         if (!linkId) return;
 
-        await this.write(`/api/v1/knowledge/links/${linkId}/confirm`, {
+        await this.write(this.linkUrl(linkId, '/confirm'), {
             method: 'POST',
             headers: this.getAjaxHeaders(),
             formId: 'kg-confirm-form',
@@ -1341,10 +1353,10 @@ const KnowledgeGraphSimple = {
     async handlePermanentLinkSubmit(e, isPermanent) {
         e.preventDefault();
 
-        const linkId = this.state.selectedLinkId;
+        const linkId = this.numericId(this.state.selectedLinkId);
         if (!linkId) return;
 
-        await this.write(`/api/v1/knowledge/links/${linkId}/permanent`, {
+        await this.write(this.linkUrl(linkId, '/permanent'), {
             method: 'POST',
             headers: this.getJsonHeaders(),
             body: JSON.stringify({ permanent: isPermanent }),
@@ -1368,37 +1380,17 @@ const KnowledgeGraphSimple = {
     async handleRetractLinkSubmit(e) {
         e.preventDefault();
 
-        const linkId = this.state.selectedLinkId;
-        if (!linkId) return;
-
-        if (!confirm('Retract this link? Only you can bring it back — agents cannot re-assert it.')) {
-            return;
-        }
-
-        await this.write(`/api/v1/knowledge/links/${linkId}/retract`, {
-            method: 'POST',
-            headers: this.getAjaxHeaders(),
-            formId: 'kg-retract-form',
-            failure: 'Failed to retract link.',
-            onSuccess: (data) => {
-                // Remove link from state
-                this.state.links = this.state.links.filter(l => String(l.id) !== linkId);
-
-                this.clearSelection();
-
-                this.showStatus(data.message || 'Link retracted.', 'success');
-            },
-        });
+        await this.retractSelectedLink();
     },
 
     handleNodeEdit(e) {
         e.preventDefault();
         
-        const nodeId = this.state.selectedNodeId;
+        const nodeId = this.numericId(this.state.selectedNodeId);
         if (!nodeId) return;
         
         // Redirect to edit page
-        window.location.href = `/console/knowledge/${nodeId}/edit`;
+        window.location.href = `/console/knowledge/${encodeURIComponent(nodeId)}/edit`;
     },
 
     handleDelete() {
@@ -1407,22 +1399,23 @@ const KnowledgeGraphSimple = {
                 this.deleteNode(this.state.selectedNodeId);
             }
         } else if (this.state.selectedLinkId) {
-            if (confirm('Delete this link? Its observations go with it.')) {
-                this.deleteLink(this.state.selectedLinkId);
-            }
+            this.retractSelectedLink();
         }
     },
 
     async deleteNode(nodeId) {
-        await this.write(`/api/v1/knowledge/entries/${nodeId}`, {
+        const id = this.numericId(nodeId);
+        if (!id) return;
+
+        await this.write(this.entryUrl(id), {
             method: 'DELETE',
             headers: this.getAjaxHeaders(),
             failure: 'Failed to delete node.',
             onError: (error) => console.error('Error deleting node:', error),
             onSuccess: (data) => {
-                this.state.nodes = this.state.nodes.filter(n => String(n.id) !== nodeId);
+                this.state.nodes = this.state.nodes.filter(n => String(n.id) !== id);
                 this.state.links = this.state.links.filter(l =>
-                    String(l.from) !== nodeId && String(l.to) !== nodeId
+                    String(l.from) !== id && String(l.to) !== id
                 );
 
                 this.clearSelection();
@@ -1433,19 +1426,25 @@ const KnowledgeGraphSimple = {
         });
     },
 
-    async deleteLink(linkId) {
-        await this.write(`/api/v1/knowledge/links/${linkId}`, {
-            method: 'DELETE',
+    async retractSelectedLink() {
+        const linkId = this.numericId(this.state.selectedLinkId);
+        if (!linkId) return;
+
+        if (!confirm('Retract this link? Only you can bring it back — agents cannot re-assert it.')) {
+            return;
+        }
+
+        await this.write(this.linkUrl(linkId, '/retract'), {
+            method: 'POST',
             headers: this.getAjaxHeaders(),
-            failure: 'Failed to delete link.',
-            onError: (error) => console.error('Error deleting link:', error),
+            formId: 'kg-retract-form',
+            failure: 'Failed to retract link.',
             onSuccess: (data) => {
                 this.state.links = this.state.links.filter(l => String(l.id) !== linkId);
 
                 this.clearSelection();
 
-                this.showStatus(data.message || 'Link deleted.', 'success');
-                this.render();
+                this.showStatus(data.message || 'Link retracted.', 'success');
             },
         });
     },

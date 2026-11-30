@@ -70,35 +70,6 @@ it('returns filtered graph when focus is specified', function () {
         ->assertJsonFragment(['name' => 'Botbox']);
 });
 
-it('returns a single knowledge entry', function () {
-    $this->actingAs($this->owner)
-        ->getJson(route('api.knowledge.entries.show', ['entry' => $this->yukine->id]))
-        ->assertOk()
-        ->assertJsonStructure([
-            'id', 'name', 'type', 'summary', 'state', 'source', 'verified', 'version', 'updated_at', 'updated_by',
-        ])
-        ->assertJsonFragment(['name' => 'Yukine'])
-        ->assertJsonFragment(['type' => 'project']);
-});
-
-it('returns predicates list', function () {
-    $this->actingAs($this->owner)
-        ->getJson(route('api.knowledge.predicates'))
-        ->assertOk()
-        ->assertJsonStructure([
-            'predicates',
-        ]);
-});
-
-it('returns types list', function () {
-    $this->actingAs($this->owner)
-        ->getJson(route('api.knowledge.types'))
-        ->assertOk()
-        ->assertJsonStructure([
-            'types',
-        ]);
-});
-
 it('searches knowledge entries by query', function () {
     $this->actingAs($this->owner)
         ->getJson(route('api.knowledge.entries.search', ['q' => 'yukine']))
@@ -154,36 +125,6 @@ it('validates required fields when creating entry', function () {
         ->assertJsonValidationErrors(['name', 'type']);
 });
 
-it('updates an existing knowledge entry via API', function () {
-    $this->actingAs($this->owner)
-        ->putJson(route('api.knowledge.entries.update', ['entry' => $this->yukine->id]), [
-            'name' => 'Yukine Updated',
-            'type' => 'project',
-            'summary' => 'Updated Discord bridge',
-            'expected_version' => $this->yukine->version,
-        ])
-        ->assertOk()
-        ->assertJsonStructure([
-            'entry' => ['id', 'name', 'type', 'summary', 'version'],
-            'message',
-        ])
-        ->assertJsonFragment(['name' => 'Yukine Updated']);
-
-    // Verify it was updated
-    $this->assertDatabaseHas('knowledge_entries', ['name' => 'Yukine Updated']);
-});
-
-it('validates version conflict when updating entry', function () {
-    $this->actingAs($this->owner)
-        ->putJson(route('api.knowledge.entries.update', ['entry' => $this->yukine->id]), [
-            'name' => 'Yukine Updated',
-            'type' => 'project',
-            'expected_version' => 999, // Wrong version
-        ])
-        ->assertUnprocessable()
-        ->assertJsonValidationErrors(['expected_version']);
-});
-
 it('creates a new knowledge link via API', function () {
     $this->actingAs($this->owner)
         ->postJson(route('api.knowledge.links.store'), [
@@ -202,6 +143,29 @@ it('creates a new knowledge link via API', function () {
         'from_entry_id' => $this->melfina->id,
         'to_entry_id' => $this->yukine->id,
     ]);
+
+    $link = KnowledgeLink::query()
+        ->where('from_entry_id', $this->melfina->id)
+        ->where('to_entry_id', $this->yukine->id)
+        ->sole();
+
+    expect($link->predicate)->toBe(KnowledgePredicate::RelatedTo)
+        ->and($link->permanent)->toBeFalse()
+        ->and($link->confidence)->toBeGreaterThanOrEqual(900);
+});
+
+it('does not spawn a node when an endpoint is missing', function () {
+    $this->actingAs($this->owner)
+        ->postJson(route('api.knowledge.links.store'), [
+            'from' => 'Yukine',
+            'to' => 'No Such Host',
+            'predicate' => 'runs_on',
+        ])
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('link');
+
+    expect(KnowledgeLink::query()->count())->toBe(1)
+        ->and(KnowledgeEntry::query()->where('name_lower', 'no such host')->exists())->toBeFalse();
 });
 
 it('validates required fields when creating link', function () {
@@ -227,16 +191,23 @@ it('deletes a knowledge entry via API', function () {
     $this->assertDatabaseMissing('knowledge_entries', ['id' => $this->yukine->id]);
 });
 
-it('deletes a knowledge link via API', function () {
+it('keeps a retracted link retracted when an agent re-asserts it', function () {
     $this->actingAs($this->owner)
-        ->deleteJson(route('api.knowledge.links.destroy', ['link' => $this->link->id]))
+        ->postJson(route('api.knowledge.links.retract', ['link' => $this->link->id]))
         ->assertOk()
-        ->assertJsonStructure([
-            'message',
-        ]);
+        ->assertJsonPath('link.status', 'retracted');
 
-    // Verify it was deleted
-    $this->assertDatabaseMissing('knowledge_links', ['id' => $this->link->id]);
+    app(KnowledgeGraph::class)->connect(
+        'grokbot',
+        KnowledgeAuthorKind::Agent,
+        'Yukine',
+        'Botbox',
+        KnowledgePredicate::RunsOn,
+    );
+
+    expect($this->link->fresh()->status)->toBe(KnowledgeLinkStatus::Retracted)
+        ->and($this->link->fresh()->confidence)->toBe(0)
+        ->and(KnowledgeLink::query()->whereKey($this->link->id)->exists())->toBeTrue();
 });
 
 it('mounts the knowledge api under the versioned path', function () {
@@ -500,16 +471,30 @@ it('reports a retract the graph refused', function () {
     expect($this->link->fresh()->status)->toBe(KnowledgeLinkStatus::Active);
 });
 
-it('returns a single link', function () {
+it('tells the owner when a link end is ambiguous rather than missing', function () {
+    $alex = KnowledgeEntry::factory()->create([
+        'name' => 'Alex', 'name_lower' => 'alex', 'type' => 'person',
+    ]);
+    $alexandra = KnowledgeEntry::factory()->create([
+        'name' => 'Alexandra', 'name_lower' => 'alexandra', 'type' => 'person',
+    ]);
+    KnowledgeIdentifier::factory()->create([
+        'entry_id' => $alexandra->id,
+        'value' => 'Alex',
+        'normalized_value' => 'alex',
+    ]);
+
     $this->actingAs($this->owner)
-        ->getJson(route('api.knowledge.links.show', ['link' => $this->link->id]))
-        ->assertOk()
-        ->assertJsonStructure([
-            'id', 'from', 'from_id', 'to', 'to_id', 'predicate', 'confidence', 'permanent', 'disputed', 'status',
+        ->putJson(route('api.knowledge.links.update', ['link' => $this->link->id]), [
+            'from' => 'Yukine',
+            'to' => 'Alex',
+            'predicate' => 'runs_on',
         ])
-        ->assertJsonPath('from_id', $this->yukine->id)
-        ->assertJsonPath('to_id', $this->botbox->id)
-        ->assertJsonPath('id', $this->link->id);
+        ->assertUnprocessable()
+        ->assertJsonValidationErrors('link');
+
+    expect($this->link->fresh()->to_entry_id)->toBe($this->botbox->id)
+        ->and($alex->id)->not->toBe($alexandra->id);
 });
 
 it('reports the real state after fixing a link', function () {
@@ -604,43 +589,6 @@ it('deletes an entry with its links and observations', function () {
         ->and(KnowledgeLink::query()->where('from_entry_id', $this->yukine->id)->count())->toBe(0);
 });
 
-it('reports whether an entry is verified', function () {
-    $this->actingAs($this->owner)
-        ->getJson(route('api.knowledge.entries.show', ['entry' => $this->yukine->id]))
-        ->assertOk()
-        ->assertJsonPath('verified', false);
-
-    $this->yukine->update(['verified_at' => now()]);
-
-    $this->actingAs($this->owner)
-        ->getJson(route('api.knowledge.entries.show', ['entry' => $this->yukine->id]))
-        ->assertOk()
-        ->assertJsonPath('verified', true);
-});
-
-it('verifies an entry on update and never un-verifies it', function () {
-    $this->actingAs($this->owner)
-        ->putJson(route('api.knowledge.entries.update', ['entry' => $this->yukine->id]), [
-            'name' => 'Yukine',
-            'type' => 'project',
-            'verified' => true,
-        ])
-        ->assertOk();
-
-    expect($this->yukine->fresh()->verified_at)->not->toBeNull();
-
-    // A later edit that says nothing about verification keeps the mark.
-    $this->actingAs($this->owner)
-        ->putJson(route('api.knowledge.entries.update', ['entry' => $this->yukine->id]), [
-            'name' => 'Yukine',
-            'type' => 'project',
-            'summary' => 'Still the Discord bridge',
-        ])
-        ->assertOk();
-
-    expect($this->yukine->fresh()->verified_at)->not->toBeNull();
-});
-
 it('reports the related names that did not resolve', function () {
     $this->actingAs($this->owner)
         ->postJson(route('api.knowledge.entries.store'), [
@@ -669,67 +617,6 @@ it('does not report a related name that resolved through an alias', function () 
         ->assertCreated()
         ->assertJsonPath('unresolved_related', [])
         ->assertJsonPath('message', 'Entry created.');
-});
-
-it('refuses to rename an entry onto the operator token', function () {
-    $this->actingAs($this->owner)
-        ->putJson(route('api.knowledge.entries.update', ['entry' => $this->yukine->id]), [
-            'name' => 'operator',
-            'type' => 'project',
-        ])
-        ->assertStatus(422)
-        ->assertJsonValidationErrors([
-            'name' => 'That name is reserved for the installation operator.',
-        ]);
-
-    expect($this->yukine->fresh()->name)->toBe('Yukine');
-});
-
-it('keeps the legacy related column when the field is left out', function () {
-    $this->yukine->update(['related' => ['Botbox']]);
-
-    $this->actingAs($this->owner)
-        ->putJson(route('api.knowledge.entries.update', ['entry' => $this->yukine->id]), [
-            'name' => 'Yukine',
-            'type' => 'project',
-            'summary' => 'Still the Discord bridge',
-        ])
-        ->assertOk();
-
-    expect($this->yukine->fresh()->related)->toBe(['Botbox']);
-});
-
-it('keeps summary state and source when they are left out of an update', function () {
-    $this->yukine->update([
-        'summary' => 'Discord bridge',
-        'state' => 'running on Botbox',
-        'source' => 'deploy log',
-    ]);
-
-    $this->actingAs($this->owner)
-        ->putJson(route('api.knowledge.entries.update', ['entry' => $this->yukine->id]), [
-            'name' => 'Yukine',
-            'type' => 'project',
-            'verified' => true,
-        ])
-        ->assertOk();
-
-    expect($this->yukine->fresh()->summary)->toBe('Discord bridge')
-        ->and($this->yukine->fresh()->state)->toBe('running on Botbox')
-        ->and($this->yukine->fresh()->source)->toBe('deploy log')
-        ->and($this->yukine->fresh()->verified_at)->not->toBeNull();
-});
-
-it('reports the related names that did not resolve on update', function () {
-    $this->actingAs($this->owner)
-        ->putJson(route('api.knowledge.entries.update', ['entry' => $this->yukine->id]), [
-            'name' => 'Yukine',
-            'type' => 'project',
-            'related' => "Botbox\nGhost",
-        ])
-        ->assertOk()
-        ->assertJsonPath('unresolved_related', ['Ghost'])
-        ->assertJsonFragment(['message' => 'Entry updated, but these related names did not resolve: Ghost.']);
 });
 
 it('maps related names onto related_to links', function () {

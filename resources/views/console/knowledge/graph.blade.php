@@ -21,7 +21,7 @@
         <div class="grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
             <div id="knowledge-graph" class="kg-stage relative min-h-[32rem] lg:min-h-[36rem] lg:h-[min(72vh,40rem)]"
                 data-focus="{{ $focusId ?? '' }}"
-                data-link="{{ request('link') }}">
+                data-link="{{ $linkId ?? '' }}">
                 <div class="absolute top-3 left-4 z-10">
                     <input id="kg-search" type="text" list="kg-search-results" autocomplete="off" placeholder="Search nodes..."
                         class="border border-border/50 bg-void/80 px-2 py-1 font-mono text-xs text-cream placeholder:text-steel/60 rounded"
@@ -39,7 +39,7 @@
                 <div id="kg-inspect-empty" class="space-y-3 p-4">
                     <p class="font-mono text-[10px] tracking-[0.16em] text-steel">INSPECT</p>
                     <p class="text-sm text-steel">Click a node to focus it. Click an edge to confirm, fix, retract, or mark it permanent. Create only when the graph is missing a noun.</p>
-                    <p class="font-mono text-xs text-steel/60 mt-2">Press <kbd class="px-1 border border-border/30">F</kbd> to focus, <kbd class="px-1 border border-border/30">+</kbd>/<kbd class="px-1 border border-border/30">-</kbd> to zoom, <kbd class="px-1 border border-border/30">0</kbd> to reset view, <kbd class="px-1 border border-border/30">Esc</kbd> to clear the selection, <kbd class="px-1 border border-border/30">Delete</kbd> to remove what is selected.</p>
+                    <p class="font-mono text-xs text-steel/60 mt-2">Press <kbd class="px-1 border border-border/30">F</kbd> to focus, <kbd class="px-1 border border-border/30">+</kbd>/<kbd class="px-1 border border-border/30">-</kbd> to zoom, <kbd class="px-1 border border-border/30">0</kbd> to reset view, <kbd class="px-1 border border-border/30">Esc</kbd> to clear the selection, <kbd class="px-1 border border-border/30">Delete</kbd> to delete a node or retract a link.</p>
                 </div>
 
                 <div id="kg-inspect-node" class="hidden space-y-4 p-4">

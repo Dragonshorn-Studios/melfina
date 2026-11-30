@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\KnowledgeAuthorKind;
 use App\Models\KnowledgeEntry;
 use App\Models\KnowledgeIdentifierKind;
+use App\Models\KnowledgeIdentityStatus;
 use App\Models\KnowledgeObservation;
 use App\Models\KnowledgeObservationKind;
 use App\Models\KnowledgePredicate;
@@ -29,6 +30,7 @@ class KnowledgeEntryWriter
      * @param  list<string>|null  $aliases
      * @param  list<string>|null  $related
      * @param  array<string, mixed>  $fields
+     * @param  bool  $createOnly  Refuse to update an existing match — owner creates must not land on another entity.
      */
     public function upsert(
         KnowledgeIdentityContext $context,
@@ -44,11 +46,50 @@ class KnowledgeEntryWriter
         bool $verified = false,
         bool $allowRename = false,
         ?string $renameTo = null,
+        bool $createOnly = false,
     ): KnowledgeWriteResult {
         $entryName = trim($entryName);
 
         if ($entryName === '') {
             return new KnowledgeWriteResult(ok: false, error: 'Entry name is required.', code: 'not_found');
+        }
+
+        $reserved = 'That name is reserved for the installation operator.';
+
+        if ($createOnly && KnowledgeName::isOperatorToken(KnowledgeName::normalize($entryName))) {
+            return new KnowledgeWriteResult(ok: false, error: $reserved, code: 'reserved_name');
+        }
+
+        if ($allowRename && $renameTo !== null && trim($renameTo) !== ''
+            && KnowledgeName::isOperatorToken(KnowledgeName::normalize(trim($renameTo)))) {
+            return new KnowledgeWriteResult(ok: false, error: $reserved, code: 'reserved_name');
+        }
+
+        if ($createOnly) {
+            $collision = KnowledgeEntry::query()
+                ->where('name_lower', KnowledgeName::normalize($entryName))
+                ->first();
+            if ($collision !== null) {
+                return new KnowledgeWriteResult(
+                    ok: false,
+                    error: "'{$collision->name}' already uses this name.",
+                    code: 'name_taken',
+                );
+            }
+        }
+
+        if ($allowRename && $renameTo !== null && trim($renameTo) !== '') {
+            $collision = KnowledgeEntry::query()
+                ->where('name_lower', KnowledgeName::normalize(trim($renameTo)))
+                ->when($entryId, fn ($q) => $q->whereKeyNot($entryId))
+                ->first();
+            if ($collision !== null) {
+                return new KnowledgeWriteResult(
+                    ok: false,
+                    error: "'{$collision->name}' already uses this name.",
+                    code: 'name_taken',
+                );
+            }
         }
 
         if ($entryId !== null && $this->resolver->isRedirectSource($entryId)) {
@@ -74,6 +115,23 @@ class KnowledgeEntryWriter
         }
 
         $existing = $resolved->found() ? $resolved->entry : null;
+
+        if ($createOnly && $existing !== null) {
+            return new KnowledgeWriteResult(
+                ok: false,
+                entry: $existing,
+                error: "'{$existing->name}' already exists — update that entry instead of creating a second one.",
+                code: 'already_exists',
+            );
+        }
+
+        if ($createOnly && $resolved->status !== KnowledgeIdentityStatus::NotFound) {
+            return new KnowledgeWriteResult(
+                ok: false,
+                error: $resolved->error ?? 'Could not create the entry.',
+                code: $resolved->code,
+            );
+        }
 
         if ($existing === null && $type === null) {
             return new KnowledgeWriteResult(
@@ -158,11 +216,36 @@ class KnowledgeEntryWriter
             );
         }
 
+        if ($createOnly && ! $written->wasRecentlyCreated) {
+            return new KnowledgeWriteResult(
+                ok: false,
+                entry: $written,
+                error: "'{$written->name}' already existed — the write updated that entry instead of creating a new one.",
+                code: 'already_exists',
+            );
+        }
+
         return new KnowledgeWriteResult(
             ok: true,
             entry: $written,
             created: $written->wasRecentlyCreated,
         );
+    }
+
+    /**
+     * Split a one-per-line textarea into the array the writer expects.
+     *
+     * @return list<string>
+     */
+    public static function lines(?string $raw): array
+    {
+        return collect(preg_split('/\R/', (string) $raw))
+            ->map(fn (string $line) => trim($line))
+            ->filter()
+            ->unique()
+            ->take(20)
+            ->values()
+            ->all();
     }
 
     /**

@@ -39,33 +39,13 @@ class KnowledgeApiController extends Controller
      */
     public function graph(Request $request, KnowledgeGraph $graph): JsonResponse
     {
-        $focus = $request->integer('focus') ?: null;
+        $focus = KnowledgeGraph::parseId($request->query('focus'));
         $hops = max(1, min(5, $request->integer('hops', 2)));
         $limit = max(1, min(500, $request->integer('limit', 250)));
 
         $snapshot = $graph->constellation($focus, $hops, $limit);
 
         return response()->json($snapshot);
-    }
-
-    /**
-     * Get a single knowledge entry.
-     */
-    public function entry(KnowledgeEntry $entry): JsonResponse
-    {
-        return response()->json([
-            'id' => $entry->id,
-            'name' => $entry->name,
-            'type' => $entry->type,
-            'summary' => $entry->summary,
-            'state' => $entry->state,
-            'source' => $entry->source,
-            'verified' => $entry->verified_at !== null,
-            'verified_at' => $entry->verified_at?->toIso8601String(),
-            'version' => $entry->version,
-            'updated_at' => $entry->updated_at->toIso8601String(),
-            'updated_by' => $entry->updated_by,
-        ]);
     }
 
     /**
@@ -79,39 +59,9 @@ class KnowledgeApiController extends Controller
         $validated = $request->validate(self::entryRules());
 
         $name = trim($validated['name']);
-        $nameLower = KnowledgeName::normalize($name);
-
-        if (KnowledgeName::isOperatorToken($nameLower)) {
-            throw ValidationException::withMessages([
-                'name' => 'That name is reserved for the installation operator.',
-            ]);
-        }
-
-        $collision = self::nameCollision($nameLower);
-
-        if ($collision !== null) {
-            throw ValidationException::withMessages([
-                'name' => "'{$collision->name}' already uses this name.",
-            ]);
-        }
-
-        // The writer resolves a name through aliases, identifiers and the
-        // operator binding, and then *updates* whatever it matched. Resolve
-        // first so a create can never land on an entity the caller did not
-        // name.
-        $resolved = $resolver->resolve(KnowledgeIdentityContext::forOwner(), query: $name);
-
-        if ($resolved->found() && $resolved->entry !== null) {
-            throw ValidationException::withMessages([
-                'name' => "'{$resolved->entry->name}' already exists — update that entry instead of creating a second one.",
-            ]);
-        }
-
-        if ($resolved->status !== KnowledgeIdentityStatus::NotFound) {
-            throw ValidationException::withMessages([
-                'name' => $resolved->error ?? 'Could not create the entry.',
-            ]);
-        }
+        $related = $request->has('related')
+            ? KnowledgeEntryWriter::lines($validated['related'] ?? null)
+            : null;
 
         $result = $writer->upsert(
             context: KnowledgeIdentityContext::forOwner(),
@@ -121,7 +71,7 @@ class KnowledgeApiController extends Controller
             entryId: null,
             type: $validated['type'],
             aliases: null,
-            related: $request->has('related') ? self::lines($validated['related'] ?? null) : null,
+            related: $related,
             fields: [
                 'summary' => $validated['summary'] ?? '',
                 'state' => $validated['state'] ?? '',
@@ -131,6 +81,7 @@ class KnowledgeApiController extends Controller
             verified: false,
             allowRename: false,
             renameTo: null,
+            createOnly: true,
         );
 
         if (! $result->ok || $result->entry === null) {
@@ -139,19 +90,9 @@ class KnowledgeApiController extends Controller
             ]);
         }
 
-        if (! $result->created) {
-            // Guard: the pre-check above refuses every name that resolves to
-            // an existing entry, so this only fires if the entry appeared
-            // between the two resolutions. Say what actually happened
-            // rather than claiming nothing was written.
-            throw ValidationException::withMessages([
-                'name' => "'{$result->entry->name}' already existed — the write updated that entry instead of creating a new one.",
-            ]);
-        }
-
         $unresolved = $this->unresolvedRelated(
             $result->entry,
-            self::lines($validated['related'] ?? null),
+            $related ?? [],
             $resolver,
         );
 
@@ -162,92 +103,6 @@ class KnowledgeApiController extends Controller
                 ? 'Entry created.'
                 : 'Entry created, but these related names did not resolve: '.implode(', ', $unresolved).'.',
         ], 201);
-    }
-
-    /**
-     * Update a knowledge entry.
-     *
-     * Optional wiki fields (`summary`, `state`, `source`, `related`) are a
-     * partial update: omit the key to leave the stored value alone, the
-     * same way `related` already worked. Send the key to replace it.
-     */
-    public function updateEntry(
-        Request $request,
-        KnowledgeEntry $entry,
-        KnowledgeEntryWriter $writer,
-        KnowledgeIdentityResolver $resolver,
-    ): JsonResponse {
-        $validated = $request->validate(self::entryRules() + [
-            'verified' => ['nullable', 'boolean'],
-            'expected_version' => ['nullable', 'integer', 'min:1'],
-        ]);
-
-        $name = trim($validated['name']);
-        $nameLower = KnowledgeName::normalize($name);
-
-        if (KnowledgeName::isOperatorToken($nameLower)) {
-            throw ValidationException::withMessages([
-                'name' => 'That name is reserved for the installation operator.',
-            ]);
-        }
-
-        $collision = self::nameCollision($nameLower, $entry->id);
-
-        if ($collision !== null) {
-            throw ValidationException::withMessages([
-                'name' => "'{$collision->name}' already uses this name.",
-            ]);
-        }
-
-        $fields = [];
-
-        foreach (['summary', 'state', 'source'] as $field) {
-            if ($request->exists($field)) {
-                $fields[$field] = $validated[$field] ?? '';
-            }
-        }
-
-        $related = $request->has('related') ? self::lines($validated['related'] ?? null) : null;
-
-        $result = $writer->upsert(
-            context: KnowledgeIdentityContext::forOwner(),
-            author: self::AUTHOR,
-            authorKind: KnowledgeAuthorKind::Owner,
-            entryName: $entry->name,
-            entryId: $entry->id,
-            type: $validated['type'],
-            aliases: null,
-            related: $related,
-            fields: $fields,
-            expectedVersion: $request->filled('expected_version') ? $request->integer('expected_version') : null,
-            verified: $request->boolean('verified'),
-            allowRename: true,
-            renameTo: $name,
-        );
-
-        if ($result->conflict) {
-            throw ValidationException::withMessages([
-                'expected_version' => "The entry changed since this page loaded (now v{$result->currentVersion}) — reload and merge your edit.",
-            ]);
-        }
-
-        if (! $result->ok || $result->entry === null) {
-            throw ValidationException::withMessages([
-                'name' => $result->error ?? 'Could not save the entry.',
-            ]);
-        }
-
-        $unresolved = $related === null
-            ? []
-            : $this->unresolvedRelated($result->entry, $related, $resolver);
-
-        return response()->json([
-            'entry' => self::entryPayload($result->entry),
-            'unresolved_related' => $unresolved,
-            'message' => $unresolved === []
-                ? 'Entry updated.'
-                : 'Entry updated, but these related names did not resolve: '.implode(', ', $unresolved).'.',
-        ]);
     }
 
     /**
@@ -283,16 +138,6 @@ class KnowledgeApiController extends Controller
             'message' => "Entry '{$name}' deleted.",
             'success' => true,
         ]);
-    }
-
-    /**
-     * Get a single link.
-     */
-    public function link(KnowledgeLink $link): JsonResponse
-    {
-        $link->load(['fromEntry', 'toEntry']);
-
-        return response()->json(self::linkPayload($link));
     }
 
     /**
@@ -454,43 +299,6 @@ class KnowledgeApiController extends Controller
     }
 
     /**
-     * Delete a link.
-     */
-    public function deleteLink(KnowledgeLink $link): JsonResponse
-    {
-        if (! $link->delete()) {
-            throw ValidationException::withMessages([
-                'delete' => 'Failed to delete link. Please try again.',
-            ]);
-        }
-
-        return response()->json([
-            'message' => 'Link deleted.',
-            'success' => true,
-        ]);
-    }
-
-    /**
-     * Get predicates for dropdowns.
-     */
-    public function predicates(): JsonResponse
-    {
-        return response()->json([
-            'predicates' => KnowledgePredicate::values(),
-        ]);
-    }
-
-    /**
-     * Get entry types for dropdowns.
-     */
-    public function types(): JsonResponse
-    {
-        return response()->json([
-            'types' => KnowledgeEntry::TYPES,
-        ]);
-    }
-
-    /**
      * Search for entries by name.
      */
     public function search(Request $request): JsonResponse
@@ -579,21 +387,6 @@ class KnowledgeApiController extends Controller
     }
 
     /**
-     * The entry that already owns this name, if any. An update ignores the
-     * entry it is updating.
-     */
-    private static function nameCollision(string $nameLower, ?int $exceptId = null): ?KnowledgeEntry
-    {
-        $query = KnowledgeEntry::query()->where('name_lower', $nameLower);
-
-        if ($exceptId !== null) {
-            $query->whereKeyNot($exceptId);
-        }
-
-        return $query->first();
-    }
-
-    /**
      * The related names that did not become links. A name that does not
      * resolve is dropped by the writer, so the owner has to be told rather
      * than left with a relation that exists in one column and not the other.
@@ -640,22 +433,6 @@ class KnowledgeApiController extends Controller
     private static function likePattern(string $value): string
     {
         return addcslashes($value, '%_\\');
-    }
-
-    /**
-     * The console edits alias/related lists as one-per-line text.
-     *
-     * @return list<string>
-     */
-    private static function lines(?string $raw): array
-    {
-        return collect(preg_split('/\R/', (string) $raw))
-            ->map(fn (string $line) => trim($line))
-            ->filter()
-            ->unique()
-            ->take(20)
-            ->values()
-            ->all();
     }
 
     private function linkEndError(KnowledgeIdentityResult $resolved): ?string

@@ -266,12 +266,16 @@ Delete entity: confirm copy must say links and observations go with it.
 ### Constellation view (shipped)
 
 `/console/knowledge/graph` is the owner-facing canvas. It is a plain-SVG renderer
-(`resources/js/knowledge-graph-interactive-simple.js`, no chart library): pan by
+(`resources/js/knowledge-graph.js`, no chart library): pan by
 dragging, zoom with the wheel or `+`/`-`/`0`, drag a node to move it, click a node
 to focus it, click an edge to inspect it. `F` focuses the selection, `Esc` clears
-it, `Delete` removes the selected node or link. Node positions are kept in
+it, `Delete` deletes the selected node or retracts the selected link. Node positions are kept in
 `localStorage`; the layout itself is deterministic, so a reload does not reshuffle
 the constellation.
+
+`?focus=` and `?link=` are accepted only as digits (`^\d+$`). A link id that is
+not in the current snapshot is ignored, so a traversal like `?link=../entries/42`
+cannot be turned into a write against another object.
 
 The page talks to a JSON API under `/api/v1/knowledge`, mounted from
 `routes/api.php`. It is owner-only and session-authenticated — the same `auth` +
@@ -284,24 +288,20 @@ token. The group is throttled to 60 requests a minute per owner.
 | --- | --- |
 | `GET /graph?focus=&hops=&limit=` | The constellation: nodes plus typed links. |
 | `GET /entries?q=&limit=&page=` | Name search, paged. |
-| `GET /entries/{entry}` | One entry. |
 | `POST /entries` | Create an entry. Unresolvable `related` names are listed in `unresolved_related` (and the `message`) rather than treated as written links. |
-| `PUT /entries/{entry}` | Partial update; `expected_version` guards concurrent edits. Omitted optional fields (`summary`, `state`, `source`, `related`) are left unchanged — send the key to replace it, including with an empty value. `related` names that do not resolve are reported as `unresolved_related` the same way create does. |
 | `DELETE /entries/{entry}` | Delete an entry (refused while it is operator-bound or part of a redirect). |
-| `GET /links/{link}` | One link. |
 | `POST /links` | Create a link. |
-| `PUT /links/{link}` | Retarget a link. |
+| `PUT /links/{link}` | Retarget a link. A `link_fix` is not an assertion: it does not raise confidence and does not revive a retracted link. |
 | `POST /links/{link}/confirm` | Owner attestation. |
 | `POST /links/{link}/permanent` | Lock or unlock. |
-| `POST /links/{link}/retract` | Retract. |
-| `DELETE /links/{link}` | Delete outright. |
-| `GET /predicates`, `GET /types` | Closed vocabularies for the pickers. `/predicates` returns the stored names *and* their inverses — the service canonicalises to the stored direction on write. |
+| `POST /links/{link}/retract` | Retract. Owner retract always wins — an agent `knowledge_connect` cannot recreate the edge. |
 
 Entry and link *writes* go through the same services the console pages and
 agent tools use (`KnowledgeEntryWriter`, `KnowledgeGraph`), so the canvas
-cannot drift from the rules agents are held to. The two deletes do not: they
-remove the row directly, and the schema cascades the entry's links and
-observations — and a link's observations — with it.
+cannot drift from the rules agents are held to. Deleting an entry still
+removes the row (and cascades its links and observations). Retracting a link
+does not delete the row: the observation log keeps the owner's retract, so
+an agent re-assert cannot bring it back.
 
 ## Schema sketch
 

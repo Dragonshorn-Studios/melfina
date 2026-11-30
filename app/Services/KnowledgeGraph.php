@@ -41,6 +41,25 @@ class KnowledgeGraph
     public function __construct(private KnowledgeIdentityResolver $resolver) {}
 
     /**
+     * Accept an id only when the whole value is digits. `?link=../entries/42`
+     * and `%2e%2e` encodings must not survive into fetch URLs.
+     */
+    public static function parseId(mixed $value): ?int
+    {
+        if (is_int($value)) {
+            return $value > 0 ? $value : null;
+        }
+
+        if (! is_string($value) || preg_match('/^\d+$/', $value) !== 1) {
+            return null;
+        }
+
+        $id = (int) $value;
+
+        return $id > 0 ? $id : null;
+    }
+
+    /**
      * Assert or retract a typed link. Missing endpoints do not auto-create
      * unless `$createMissing` is true — typos must not spawn nodes.
      *
@@ -364,17 +383,21 @@ class KnowledgeGraph
      */
     public function constellation(?int $focusId = null, int $hops = 2, int $limit = 250): array
     {
-        $redirectSources = KnowledgeEntryRedirect::query()->pluck('from_entry_id')->all();
+        $redirects = KnowledgeEntryRedirect::query()
+            ->pluck('to_entry_id', 'from_entry_id')
+            ->map(fn ($to) => (int) $to)
+            ->all();
+        $redirectSources = array_keys($redirects);
         $entries = KnowledgeEntry::query()
-            ->whereNotIn('id', $redirectSources ?: [0])
+            ->whereNotIn('id', $redirectSources === [] ? [0] : $redirectSources)
             ->orderBy('name_lower')
-            ->get();
+            ->get(['id', 'name', 'type', 'summary']);
         $links = KnowledgeLink::query()
             ->where('status', KnowledgeLinkStatus::Active)
-            ->get();
+            ->get(['id', 'from_entry_id', 'to_entry_id', 'predicate', 'confidence', 'permanent', 'disputed']);
 
         if ($focusId !== null && $entries->count() > $limit) {
-            $keep = $this->focusIds($this->resolver->canonicalId($focusId) ?? $focusId, $hops, $limit);
+            $keep = $this->focusIds($this->canonicalFromMap($focusId, $redirects) ?? $focusId, $hops, $limit);
             // focusIds() returns a set keyed by entry id; whereIn needs
             // the ids themselves, not the `true` markers it keeps as values.
             $entries = $entries->whereIn('id', array_keys($keep))->values();
@@ -385,8 +408,8 @@ class KnowledgeGraph
         $visible = $entries->pluck('id')->flip()->all();
         $deduped = [];
         foreach ($links as $link) {
-            $fromId = $this->resolver->canonicalId($link->from_entry_id) ?? $link->from_entry_id;
-            $toId = $this->resolver->canonicalId($link->to_entry_id) ?? $link->to_entry_id;
+            $fromId = $this->canonicalFromMap($link->from_entry_id, $redirects) ?? $link->from_entry_id;
+            $toId = $this->canonicalFromMap($link->to_entry_id, $redirects) ?? $link->to_entry_id;
             if ($fromId === $toId || ! isset($visible[$fromId]) || ! isset($visible[$toId])) {
                 continue;
             }
@@ -867,5 +890,34 @@ class KnowledgeGraph
         }
 
         return $keep;
+    }
+
+    /**
+     * Follow redirect hops from an in-memory from→to map. Matches
+     * {@see KnowledgeIdentityResolver::canonicalId()} including the 32-hop
+     * cap and cycle → null, without a query per link.
+     *
+     * @param  array<int|string, int>  $redirects
+     */
+    private function canonicalFromMap(int $id, array $redirects): ?int
+    {
+        $seen = [$id => true];
+        $current = $id;
+
+        for ($i = 0; $i < 32; $i++) {
+            if (! isset($redirects[$current])) {
+                return $current;
+            }
+
+            $next = (int) $redirects[$current];
+            if (isset($seen[$next])) {
+                return null;
+            }
+
+            $seen[$next] = true;
+            $current = $next;
+        }
+
+        return null;
     }
 }

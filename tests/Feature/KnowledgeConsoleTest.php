@@ -136,6 +136,24 @@ it('shows version history and deletes an entry with its history', function () {
         ->and($entry->versions()->count())->toBe(0); // cascaded
 });
 
+it('refuses to rename an entry onto the operator token', function () {
+    $entry = KnowledgeEntry::create([
+        'name' => 'ImpPost', 'name_lower' => 'imppost', 'type' => 'concept',
+        'summary' => 'x', 'state' => '', 'updated_by' => 'seed', 'aliases' => [], 'related' => [],
+    ]);
+
+    $this->actingAs($this->owner)
+        ->put(route('console.knowledge.update', $entry), [
+            'name' => 'operator',
+            'type' => 'concept',
+        ])
+        ->assertSessionHasErrors([
+            'name' => 'That name is reserved for the installation operator.',
+        ]);
+
+    expect($entry->fresh()->name)->toBe('ImpPost');
+});
+
 it('is owner-only', function () {
     $plain = User::factory()->create();
     $entry = KnowledgeEntry::create([
