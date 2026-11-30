@@ -31,7 +31,12 @@ final class AgentName
             throw new InvalidArgumentException('This name contains characters that are not allowed.');
         }
 
-        $normalized = Normalizer::normalize($value, Normalizer::FORM_KC);
+        try {
+            $normalized = Normalizer::normalize($value, Normalizer::FORM_KC);
+        } catch (\Throwable) {
+            throw new InvalidArgumentException('This name contains characters that are not allowed.');
+        }
+
         if (! is_string($normalized)) {
             throw new InvalidArgumentException('This name contains characters that are not allowed.');
         }
@@ -44,13 +49,19 @@ final class AgentName
      */
     public static function claim(string $value): string
     {
-        return mb_strtolower(self::fold($value), 'UTF-8');
+        $claim = mb_strtolower(self::fold($value), 'UTF-8');
+
+        if (mb_strlen($claim) > self::MAX_LENGTH) {
+            throw new InvalidArgumentException('This name contains characters that are not allowed.');
+        }
+
+        return $claim;
     }
 
     /**
      * Display form stored on the agent. Refuses empty, control, zero-width,
      * bidi, mixed/non-Latin scripts, doubled or edge spaces, and names
-     * that expand past {@see MAX_LENGTH} under NFKC.
+     * that expand past {@see MAX_LENGTH} under NFKC or case-fold.
      *
      * @throws InvalidArgumentException
      */
@@ -59,6 +70,11 @@ final class AgentName
         $folded = self::fold($value);
 
         if ($folded === '' || ! self::isSafe($folded) || mb_strlen($folded) > self::MAX_LENGTH) {
+            throw new InvalidArgumentException('This name contains characters that are not allowed.');
+        }
+
+        $claim = mb_strtolower($folded, 'UTF-8');
+        if (mb_strlen($claim) > self::MAX_LENGTH) {
             throw new InvalidArgumentException('This name contains characters that are not allowed.');
         }
 

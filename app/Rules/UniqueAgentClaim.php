@@ -7,6 +7,7 @@ use App\Support\AgentName;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Translation\PotentiallyTranslatedString;
+use InvalidArgumentException;
 
 /**
  * Case-insensitive uniqueness on the folded agent name (name_key).
@@ -23,12 +24,18 @@ class UniqueAgentClaim implements ValidationRule
      */
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
-        if ($this->existingName !== null
-            && AgentName::fold((string) $value) === AgentName::fold($this->existingName)) {
+        try {
+            if ($this->existingName !== null
+                && AgentName::fold((string) $value) === AgentName::fold($this->existingName)) {
+                return;
+            }
+
+            $claim = AgentName::claim((string) $value);
+        } catch (InvalidArgumentException $e) {
+            $fail($e->getMessage());
+
             return;
         }
-
-        $claim = AgentName::claim((string) $value);
 
         if ($claim === '') {
             return;

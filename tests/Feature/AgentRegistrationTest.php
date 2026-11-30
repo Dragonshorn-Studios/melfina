@@ -319,6 +319,16 @@ it('rejects a name that expands past the column length under NFKC', function () 
         ->and(AgentRegistration::count())->toBe(0);
 });
 
+it('rejects a name whose case-fold exceeds the name_key column', function () {
+    $result = ($this->mcpJson)('request_registration', [
+        'name' => str_repeat('İ', AgentRegistration::NAME_MAX),
+        'description' => 'n',
+    ]);
+
+    expect($result['isError'] ?? false)->toBeTrue()
+        ->and(AgentRegistration::count())->toBe(0);
+});
+
 it('stores a multi-byte persona at the character contract', function () {
     // 17_000 4-byte characters is 68 KB — over MySQL TEXT (64 KB) and
     // under PERSONA_MAX. SQLite ignores the old TEXT limit; MySQL CI

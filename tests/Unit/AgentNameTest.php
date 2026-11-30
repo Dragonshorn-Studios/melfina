@@ -29,6 +29,23 @@ it('rejects names that expand past the column length under NFKC', function () {
         ->toThrow(InvalidArgumentException::class);
 });
 
+it('rejects names whose case-fold exceeds the name_key column', function () {
+    $name = str_repeat('İ', AgentName::MAX_LENGTH);
+
+    expect(mb_strlen($name))->toBe(AgentName::MAX_LENGTH)
+        ->and(mb_strlen(mb_strtolower($name, 'UTF-8')))->toBeGreaterThan(AgentName::MAX_LENGTH)
+        ->and(fn () => AgentName::display($name))->toThrow(InvalidArgumentException::class)
+        ->and(fn () => AgentName::claim($name))->toThrow(InvalidArgumentException::class);
+});
+
+it('rejects invalid UTF-8 instead of throwing past the caller', function () {
+    $name = "ab\xFF";
+
+    expect(fn () => AgentName::fold($name))->toThrow(InvalidArgumentException::class, 'This name contains characters that are not allowed.')
+        ->and(fn () => AgentName::display($name))->toThrow(InvalidArgumentException::class)
+        ->and(fn () => AgentName::claim($name))->toThrow(InvalidArgumentException::class);
+});
+
 it('rejects control, zero-width, bidi, mixed scripts, and doubled spaces', function (string $name) {
     expect(fn () => AgentName::display($name))
         ->toThrow(InvalidArgumentException::class, 'This name contains characters that are not allowed.');
