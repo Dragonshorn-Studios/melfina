@@ -21,7 +21,10 @@ return new class extends Migration
             $table->uuid('uuid')->unique();
             $table->string('name');
             $table->string('description', 500);
-            $table->text('persona')->nullable();
+            // mediumText: PERSONA_MAX is 20_000 characters (same as
+            // update_persona). A 4-byte UTF-8 persona that passes
+            // validation is up to 80 KB — over MySQL TEXT (64 KB).
+            $table->mediumText('persona')->nullable();
             $table->string('status')->default('pending');
             $table->string('claim')->nullable()->unique();
             $table->foreignId('agent_id')->nullable()->constrained()->nullOnDelete();

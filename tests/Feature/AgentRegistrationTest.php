@@ -5,6 +5,7 @@ use App\Models\AgentApiKey;
 use App\Models\AgentEnrollment;
 use App\Models\AgentRegistration;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 use InvalidArgumentException;
@@ -304,6 +305,38 @@ it('enforces length limits on name, description, and persona', function () {
     ])->assertUnprocessable();
 
     expect(AgentRegistration::count())->toBe(0);
+});
+
+it('stores a multi-byte persona at the character contract', function () {
+    // 17_000 4-byte characters is 68 KB — over MySQL TEXT (64 KB) and
+    // under PERSONA_MAX. SQLite ignores the old TEXT limit; MySQL CI
+    // is what proves mediumText.
+    $persona = str_repeat("\u{1F916}", 17000);
+
+    $payload = ($this->mcpJson)('request_registration', [
+        'name' => 'newbot',
+        'description' => 'n',
+        'persona' => $persona,
+    ]);
+
+    expect($payload['isError'] ?? false)->toBeFalse()
+        ->and(AgentRegistration::sole()->persona)->toBe($persona);
+
+    $this->actingAs($this->owner)
+        ->post(route('console.registrations.accept', AgentRegistration::sole()))
+        ->assertSessionHasNoErrors();
+
+    expect(Agent::query()->where('name', 'newbot')->sole()->persona)->toBe($persona);
+
+    if (in_array(DB::getDriverName(), ['mysql', 'mariadb'], true)) {
+        $type = DB::selectOne(
+            'select data_type as type from information_schema.columns'
+            .' where table_schema = ? and table_name = ? and column_name = ?',
+            [DB::getDatabaseName(), 'agent_registrations', 'persona'],
+        )?->type;
+
+        expect($type)->toBe('mediumtext');
+    }
 });
 
 it('rate limits registration requests per caller key', function () {
