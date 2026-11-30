@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Support\AgentName;
 use Database\Factories\AgentFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Hidden;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -19,13 +20,15 @@ use Illuminate\Support\Str;
  * @property string $name_key
  * @property string $status
  * @property string|null $description
+ * @property string|null $platform
  * @property string|null $persona
  * @property int|null $main_person_entry_id
  * @property array<int, array{at: string, text: string}>|null $memories
  * @property string|null $key_hash
  * @property Carbon|null $key_issued_at
  */
-#[Fillable(['name', 'status', 'description', 'persona', 'main_person_entry_id', 'memories', 'key_hash', 'key_issued_at'])]
+#[Fillable(['name', 'status', 'description', 'platform', 'persona', 'main_person_entry_id', 'memories', 'key_hash', 'key_issued_at'])]
+#[Hidden(['key_hash'])]
 class Agent extends Model
 {
     /** @use HasFactory<AgentFactory> */
