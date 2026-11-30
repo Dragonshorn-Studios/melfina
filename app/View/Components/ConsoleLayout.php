@@ -32,6 +32,7 @@ class ConsoleLayout extends Component
         public ?string $title = null,
         public ?Agent $agent = null,
         public bool $bare = false,
+        public bool $wide = false,
     ) {
         $this->area = $this->resolveArea();
         [$this->areaTitle, $this->areaSubtitle] = $this->areaHeading($this->area);

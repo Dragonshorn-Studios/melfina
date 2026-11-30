@@ -1,184 +1,201 @@
-<x-console-layout :title="'Knowledge graph'">
-    <x-console-panel class="p-0">
-        <div class="flex flex-wrap items-center justify-between gap-3 border-b border-border px-6 py-4">
+<x-console-layout :title="'Knowledge graph'" :wide="true">
+    <x-console-panel class="kg-panel p-0">
+        <div class="kg-header">
             <x-page-header eyebrow="KNOWLEDGE" title="Constellation">
-                <x-slot:subtitle>Typed links. Confidence on every edge. Owner can lock one permanent.</x-slot:subtitle>
+                <x-slot:subtitle>Explore the graph first; inspect and edit only what you select.</x-slot:subtitle>
             </x-page-header>
-            <div class="flex gap-2 font-mono text-xs items-center">
+            <div class="flex items-center gap-2 font-mono text-xs">
                 <a href="{{ route('console.knowledge.index') }}" class="border border-transparent px-3 py-1.5 text-steel hover:border-border hover:text-cream" style="border-radius: var(--radius-console)">entries</a>
                 <span class="border border-amber bg-void px-3 py-1.5 text-amber" style="border-radius: var(--radius-console)">graph</span>
-                <button id="kg-refresh" class="border border-transparent px-3 py-1.5 text-steel hover:border-border hover:text-cream" style="border-radius: var(--radius-console)" title="Reload the graph from the server">refresh</button>
+                <button id="kg-refresh" type="button" class="border border-transparent px-3 py-1.5 text-steel hover:border-border hover:text-cream" style="border-radius: var(--radius-console)" title="Reload the graph from the server">refresh</button>
             </div>
         </div>
 
         @if (session('status'))
-            <p class="border-b border-border px-6 py-2 font-mono text-xs text-amber">{{ session('status') }}</p>
+            <p class="border-b border-border px-4 py-2 font-mono text-xs text-amber">{{ session('status') }}</p>
         @endif
         @error('link')
-            <p class="border-b border-border px-6 py-2 font-mono text-xs text-danger">{{ $message }}</p>
+            <p class="border-b border-border px-4 py-2 font-mono text-xs text-danger">{{ $message }}</p>
         @enderror
 
-        <div class="grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:items-start">
-            <div id="knowledge-graph" class="kg-stage relative min-h-[32rem] lg:min-h-[36rem] lg:h-[min(72vh,40rem)]"
+        <div class="kg-shell">
+            <div id="knowledge-graph" class="kg-stage"
                 data-focus="{{ $focusId ?? '' }}"
                 data-link="{{ $linkId ?? '' }}">
-                <div class="absolute top-3 left-4 z-10">
-                    <input id="kg-search" type="text" list="kg-search-results" autocomplete="off" placeholder="Search nodes..."
-                        class="border border-border/50 bg-void/80 px-2 py-1 font-mono text-xs text-cream placeholder:text-steel/60 rounded"
-                        style="border-radius: var(--radius-console)">
+                <svg class="kg-svg" viewBox="0 0 1200 760" preserveAspectRatio="none" role="group" aria-label="Knowledge constellation" tabindex="0"></svg>
+
+                <div class="kg-toolbar">
+                    <label class="kg-search">
+                        <span class="kg-search__label">Search</span>
+                        <input id="kg-search" type="search" list="kg-search-results" autocomplete="off" spellcheck="false"
+                            placeholder="Entity, type, or summary">
+                    </label>
+                    <span id="kg-search-count" class="kg-search-count">{{ count($snapshot['nodes']) }} entities</span>
                     <datalist id="kg-search-results" class="hidden"></datalist>
                 </div>
-                <svg class="kg-svg absolute inset-0 h-full w-full" viewBox="0 0 800 800" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Knowledge constellation"></svg>
+
+                <div class="kg-controls" aria-label="Graph view controls">
+                    <button type="button" id="kg-zoom-out" title="Zoom out" aria-label="Zoom out">−</button>
+                    <button type="button" id="kg-zoom-in" title="Zoom in" aria-label="Zoom in">+</button>
+                    <button type="button" id="kg-fit" title="Fit graph" aria-label="Fit graph">⌂</button>
+                </div>
+
+                <p class="kg-help">drag canvas to pan · wheel/pinch to zoom · click a node or edge</p>
+                <p class="kg-legend">AMBER permanent · STEEL inferred · DASHED low confidence · RED disputed</p>
+
                 @if ($snapshot['nodes'] === [])
-                    <p class="pointer-events-none absolute inset-0 flex items-center justify-center font-mono text-xs text-steel">No entities yet — create one here, or wait for an agent to upsert.</p>
+                    <p class="pointer-events-none absolute inset-0 flex items-center justify-center font-mono text-xs text-steel">No entities yet — create one from the inspector, or wait for an agent to upsert.</p>
                 @endif
-                <p class="pointer-events-none absolute bottom-3 left-4 font-mono text-[10px] tracking-[0.16em] text-steel/70">NAV · AMBER = PERMANENT OR FOCUSED · STEEL = INFERRED · DASHED = LOW CONFIDENCE · RED DASHED = DISPUTED</p>
             </div>
 
-            <aside class="border-t border-border bg-void/40 lg:border-t-0 lg:border-l">
-                <div id="kg-inspect-empty" class="space-y-3 p-4">
-                    <p class="font-mono text-[10px] tracking-[0.16em] text-steel">INSPECT</p>
-                    <p class="text-sm text-steel">Click a node to focus it. Click an edge to confirm, fix, retract, or mark it permanent. Create only when the graph is missing a noun.</p>
-                    <p class="font-mono text-xs text-steel/60 mt-2">Press <kbd class="px-1 border border-border/30">F</kbd> to focus, <kbd class="px-1 border border-border/30">+</kbd>/<kbd class="px-1 border border-border/30">-</kbd> to zoom, <kbd class="px-1 border border-border/30">0</kbd> to reset view, <kbd class="px-1 border border-border/30">Esc</kbd> to clear the selection, <kbd class="px-1 border border-border/30">Delete</kbd> to delete a node or retract a link.</p>
-                </div>
-
-                <div id="kg-inspect-node" class="hidden space-y-4 p-4">
-                    <p class="font-mono text-[10px] tracking-[0.16em] text-steel">ENTITY</p>
-                    <p id="kg-node-name" class="font-semibold text-cream"></p>
-                    <p id="kg-node-meta" class="font-mono text-xs text-steel"></p>
-                    <p id="kg-node-summary" class="text-sm text-steel"></p>
-                    <a id="kg-node-edit" href="#" class="font-mono text-xs text-amber underline decoration-border underline-offset-4">edit wiki</a>
-                </div>
-
-                <div id="kg-inspect-link" class="hidden space-y-4 p-4">
-                    <p class="font-mono text-[10px] tracking-[0.16em] text-steel">LINK</p>
-                    <p id="kg-link-label" class="font-mono text-xs text-cream"></p>
-                    <p id="kg-link-meta" class="font-mono text-xs text-steel"></p>
-
-                    <form id="kg-fix-form" method="POST" action="{{ route('api.knowledge.links.update', ['link' => 0]) }}" class="space-y-2" data-ajax="true">
-                        @csrf
-                        @method('PUT')
-                        <label class="block font-mono text-[10px] tracking-[0.12em] text-steel">
-                            from
-                            <input id="kg-fix-from" type="text" name="from" maxlength="200" required
-                                class="mt-1 block w-full border border-border bg-void px-2 py-1 font-mono text-xs text-cream"
-                                style="border-radius: var(--radius-console)">
-                        </label>
-                        <label class="block font-mono text-[10px] tracking-[0.12em] text-steel">
-                            predicate
-                            <select id="kg-fix-predicate" name="predicate"
-                                class="mt-1 block w-full border border-border bg-void px-2 py-1 font-mono text-xs text-cream"
-                                style="border-radius: var(--radius-console)">
-                                @foreach ($predicates as $p)
-                                    <option value="{{ $p }}">{{ $p }}</option>
-                                @endforeach
-                            </select>
-                        </label>
-                        <label class="block font-mono text-[10px] tracking-[0.12em] text-steel">
-                            to
-                            <input id="kg-fix-to" type="text" name="to" maxlength="200" required
-                                class="mt-1 block w-full border border-border bg-void px-2 py-1 font-mono text-xs text-cream"
-                                style="border-radius: var(--radius-console)">
-                        </label>
-                        <button type="submit" class="border border-border px-3 py-1 font-mono text-xs text-cream hover:border-amber hover:text-amber" style="border-radius: var(--radius-console)">fix link</button>
-                    </form>
-
-                    <div class="flex flex-wrap gap-2">
-                        <form id="kg-confirm-form" method="POST" action="{{ route('api.knowledge.links.confirm', ['link' => 0]) }}" data-ajax="true">
-                            @csrf
-                            <button type="submit" class="border border-amber bg-amber px-3 py-1 font-mono text-xs font-semibold text-void hover:bg-amber-dim" style="border-radius: var(--radius-console)">confirm</button>
-                        </form>
-                        <form id="kg-permanent-form" method="POST" action="{{ route('api.knowledge.links.permanent', ['link' => 0]) }}" data-ajax="true">
-                            @csrf
-                            <input type="hidden" name="permanent" value="1">
-                            <button type="submit" class="border border-amber px-3 py-1 font-mono text-xs text-amber hover:bg-void" style="border-radius: var(--radius-console)">mark permanent</button>
-                        </form>
-                        <form id="kg-unpermanent-form" method="POST" action="{{ route('api.knowledge.links.permanent', ['link' => 0]) }}" class="hidden" data-ajax="true">
-                            @csrf
-                            <input type="hidden" name="permanent" value="0">
-                            <button type="submit" class="border border-border px-3 py-1 font-mono text-xs text-steel hover:border-amber hover:text-amber" style="border-radius: var(--radius-console)">lift lock</button>
-                        </form>
-                        {{-- The viewer confirms this one itself. The shared
-                             gate only picks up forms carrying data-confirm,
-                             and it submits them natively — which would
-                             bypass the in-page fetch and land the browser
-                             on a JSON body. --}}
-                        <form id="kg-retract-form" method="POST" action="{{ route('api.knowledge.links.retract', ['link' => 0]) }}" data-ajax="true">
-                            @csrf
-                            <button type="submit" class="font-mono text-xs text-danger hover:text-cream">retract</button>
-                        </form>
+            <aside class="kg-sidebar" aria-label="Entity list and inspector">
+                <section class="kg-inspector" aria-live="polite">
+                    <div id="kg-inspect-empty" class="kg-inspector-empty">
+                        <p class="kg-sidebar-label">INSPECTOR</p>
+                        <p>Select an entity in the list or on the canvas. The graph keeps its layout stable, so selection only moves the viewport — it never rearranges the constellation under you.</p>
+                        <p class="font-mono text-xs text-steel/60">F focus · +/− zoom · 0 fit · Esc clear · Delete remove selection</p>
                     </div>
-                </div>
 
-                <div class="border-t border-border p-4">
-                    <p class="font-mono text-[10px] tracking-[0.16em] text-steel">NEW LINK</p>
+                    <div id="kg-inspect-node" class="hidden space-y-4">
+                        <div>
+                            <p class="kg-sidebar-label">ENTITY</p>
+                            <div class="mt-2 flex items-start justify-between gap-3">
+                                <div class="min-w-0">
+                                    <p id="kg-node-name" class="truncate font-semibold text-cream"></p>
+                                    <p id="kg-node-meta" class="mt-1 font-mono text-xs text-steel"></p>
+                                </div>
+                                <a id="kg-node-edit" href="#" class="shrink-0 border border-border px-2 py-1 font-mono text-[11px] text-amber hover:border-amber" style="border-radius: var(--radius-console)">edit</a>
+                            </div>
+                            <p id="kg-node-summary" class="mt-3 text-sm text-steel"></p>
+                        </div>
+                        <div>
+                            <p id="kg-node-degree" class="font-mono text-[10px] tracking-[0.14em] text-steel"></p>
+                            <ul id="kg-node-neighbors" class="mt-2 space-y-1 font-mono text-xs text-steel"></ul>
+                        </div>
+                    </div>
+
+                    <div id="kg-inspect-link" class="hidden space-y-4">
+                        <div>
+                            <p class="kg-sidebar-label">LINK</p>
+                            <p id="kg-link-label" class="mt-2 font-mono text-xs text-cream"></p>
+                            <p id="kg-link-meta" class="mt-1 font-mono text-xs text-steel"></p>
+                        </div>
+
+                        <form id="kg-fix-form" method="POST" action="{{ route('api.knowledge.links.update', ['link' => 0]) }}" class="space-y-2" data-ajax="true">
+                            @csrf
+                            <label class="kg-field">
+                                from
+                                <input id="kg-fix-from" type="text" name="from" maxlength="200" required>
+                            </label>
+                            <label class="kg-field">
+                                predicate
+                                <select id="kg-fix-predicate" name="predicate">
+                                    @foreach ($predicates as $p)
+                                        <option value="{{ $p }}">{{ $p }}</option>
+                                    @endforeach
+                                </select>
+                            </label>
+                            <label class="kg-field">
+                                to
+                                <input id="kg-fix-to" type="text" name="to" maxlength="200" required>
+                            </label>
+                            <button type="submit" class="kg-secondary-button">fix link</button>
+                        </form>
+
+                        <div class="flex flex-wrap gap-2">
+                            <form id="kg-confirm-form" method="POST" action="{{ route('api.knowledge.links.confirm', ['link' => 0]) }}" data-ajax="true">
+                                @csrf
+                                <button type="submit" class="kg-primary-button">confirm</button>
+                            </form>
+                            <form id="kg-permanent-form" method="POST" action="{{ route('api.knowledge.links.permanent', ['link' => 0]) }}" data-ajax="true">
+                                @csrf
+                                <input type="hidden" name="permanent" value="1">
+                                <button type="submit" class="kg-secondary-button border-amber text-amber">mark permanent</button>
+                            </form>
+                            <form id="kg-unpermanent-form" method="POST" action="{{ route('api.knowledge.links.permanent', ['link' => 0]) }}" class="hidden" data-ajax="true">
+                                @csrf
+                                <input type="hidden" name="permanent" value="0">
+                                <button type="submit" class="kg-secondary-button">lift lock</button>
+                            </form>
+                            <form id="kg-retract-form" method="POST" action="{{ route('api.knowledge.links.retract', ['link' => 0]) }}" data-ajax="true">
+                                @csrf
+                                <button type="submit" class="font-mono text-xs text-danger hover:text-cream">retract</button>
+                            </form>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="kg-entities">
+                    <div class="kg-entities__head">
+                        <p class="kg-sidebar-label">ENTITIES</p>
+                        <span id="kg-entity-count" class="font-mono text-[10px] text-steel"></span>
+                    </div>
+                    <div id="kg-entity-list" class="kg-entity-list">
+                        @foreach ($snapshot['nodes'] as $entry)
+                            <button type="button" class="kg-entity-row" data-entity-id="{{ $entry['id'] }}"
+                                data-search="{{ \Illuminate\Support\Str::lower($entry['name'].' '.$entry['type'].' '.($entry['summary'] ?? '')) }}">
+                                <span class="kg-entity-row__name">{{ $entry['name'] }}</span>
+                                <span class="kg-entity-row__meta">{{ $entry['type'] }}</span>
+                            </button>
+                        @endforeach
+                    </div>
+                </section>
+
+                <details class="kg-disclosure">
+                    <summary>NEW LINK</summary>
                     <form id="kg-new-link-form" method="POST" action="{{ route('api.knowledge.links.store') }}" class="mt-3 space-y-2" data-ajax="true">
                         @csrf
-                        <label class="block font-mono text-[10px] text-steel">
+                        <label class="kg-field">
                             from
-                            <input id="kg-new-from" type="text" name="from" list="kg-names" required maxlength="200"
-                                class="mt-1 block w-full border border-border bg-void px-2 py-1 font-mono text-xs text-cream"
-                                style="border-radius: var(--radius-console)">
+                            <input id="kg-new-from" type="text" name="from" list="kg-names" required maxlength="200">
                         </label>
-                        <label class="block font-mono text-[10px] text-steel">
+                        <label class="kg-field">
                             predicate
-                            <select name="predicate" required
-                                class="mt-1 block w-full border border-border bg-void px-2 py-1 font-mono text-xs text-cream"
-                                style="border-radius: var(--radius-console)">
+                            <select name="predicate" required>
                                 @foreach ($predicates as $p)
                                     <option value="{{ $p }}" @selected($p === 'related_to')>{{ $p }}</option>
                                 @endforeach
                             </select>
                         </label>
-                        <label class="block font-mono text-[10px] text-steel">
+                        <label class="kg-field">
                             to
-                            <input type="text" name="to" list="kg-names" required maxlength="200"
-                                class="mt-1 block w-full border border-border bg-void px-2 py-1 font-mono text-xs text-cream"
-                                style="border-radius: var(--radius-console)">
+                            <input type="text" name="to" list="kg-names" required maxlength="200">
                         </label>
-                        <label class="block font-mono text-[10px] text-steel">
+                        <label class="kg-field">
                             note
-                            <input type="text" name="note" maxlength="500"
-                                class="mt-1 block w-full border border-border bg-void px-2 py-1 font-mono text-xs text-cream"
-                                style="border-radius: var(--radius-console)">
+                            <input type="text" name="note" maxlength="500">
                         </label>
                         <label class="flex items-center gap-2 font-mono text-[10px] text-steel">
                             <input type="checkbox" name="create_missing" value="1" class="accent-amber">
                             create missing ends as concepts
                         </label>
-                        <button type="submit" class="border border-amber bg-amber px-3 py-1 font-mono text-xs font-semibold text-void hover:bg-amber-dim" style="border-radius: var(--radius-console)">write link</button>
+                        <button type="submit" class="kg-primary-button">write link</button>
                     </form>
-                </div>
+                </details>
 
-                <div class="border-t border-border p-4">
-                    <p class="font-mono text-[10px] tracking-[0.16em] text-steel">NEW ENTITY</p>
+                <details class="kg-disclosure">
+                    <summary>NEW ENTITY</summary>
                     <form id="kg-new-entity-form" method="POST" action="{{ route('api.knowledge.entries.store') }}" class="mt-3 space-y-2" data-ajax="true">
                         @csrf
-                        <label class="block font-mono text-[10px] text-steel">
+                        <label class="kg-field">
                             name
-                            <input type="text" name="name" required maxlength="200"
-                                class="mt-1 block w-full border border-border bg-void px-2 py-1 font-mono text-xs text-cream"
-                                style="border-radius: var(--radius-console)">
+                            <input type="text" name="name" required maxlength="200">
                         </label>
-                        <label class="block font-mono text-[10px] text-steel">
+                        <label class="kg-field">
                             type
-                            <select name="type" required
-                                class="mt-1 block w-full border border-border bg-void px-2 py-1 font-mono text-xs text-cream"
-                                style="border-radius: var(--radius-console)">
+                            <select name="type" required>
                                 @foreach ($types as $t)
                                     <option value="{{ $t }}">{{ $t }}</option>
                                 @endforeach
                             </select>
                         </label>
-                        <label class="block font-mono text-[10px] text-steel">
+                        <label class="kg-field">
                             summary
-                            <input type="text" name="summary" maxlength="500"
-                                class="mt-1 block w-full border border-border bg-void px-2 py-1 font-mono text-xs text-cream"
-                                style="border-radius: var(--radius-console)">
+                            <input type="text" name="summary" maxlength="500">
                         </label>
-                        <button type="submit" class="border border-border px-3 py-1 font-mono text-xs text-cream hover:border-amber hover:text-amber" style="border-radius: var(--radius-console)">create entity</button>
+                        <button type="submit" class="kg-secondary-button">create entity</button>
                     </form>
-                </div>
+                </details>
             </aside>
         </div>
 
