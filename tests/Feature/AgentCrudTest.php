@@ -3,6 +3,7 @@
 use App\Models\Agent;
 use App\Models\User;
 use App\Support\AgentName;
+use Illuminate\Support\Facades\DB;
 
 beforeEach(function () {
     $this->owner = User::factory()->owner()->create();
@@ -127,6 +128,28 @@ it('lets the owner edit only the description of a legacy spaced name', function 
 
     expect($agent->fresh()->name)->toBe('Imp Pilnowacz Impów')
         ->and($agent->fresh()->description)->toBe('guards the door');
+});
+
+it('lets the owner edit a description of a backfill-suffixed name_key', function () {
+    $kept = Agent::factory()->create(['name' => 'Miyu']);
+    $dup = Agent::factory()->create(['name' => 'other']);
+
+    DB::table('agents')->where('id', $dup->id)->update([
+        'name' => 'miyu',
+        'name_key' => 'miyu-'.$dup->id,
+    ]);
+
+    $this->actingAs($this->owner)
+        ->put(route('console.agents.update', $dup->fresh()), [
+            'name' => 'miyu',
+            'description' => 'legacy twin',
+            'status' => 'active',
+        ])
+        ->assertSessionHasNoErrors();
+
+    expect($dup->fresh()->name)->toBe('miyu')
+        ->and($dup->fresh()->description)->toBe('legacy twin')
+        ->and($kept->fresh()->name)->toBe('Miyu');
 });
 
 it('refuses creating an agent whose folded name collides', function (string $variant) {

@@ -13,13 +13,21 @@ use Illuminate\Translation\PotentiallyTranslatedString;
  */
 class UniqueAgentClaim implements ValidationRule
 {
-    public function __construct(private readonly ?int $ignoreAgentId = null) {}
+    public function __construct(
+        private readonly ?int $ignoreAgentId = null,
+        private readonly ?string $existingName = null,
+    ) {}
 
     /**
      * @param  Closure(string, ?string=): PotentiallyTranslatedString  $fail
      */
     public function validate(string $attribute, mixed $value, Closure $fail): void
     {
+        if ($this->existingName !== null
+            && AgentName::fold((string) $value) === AgentName::fold($this->existingName)) {
+            return;
+        }
+
         $claim = AgentName::claim((string) $value);
 
         if ($claim === '') {

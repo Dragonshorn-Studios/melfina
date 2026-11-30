@@ -20,7 +20,13 @@ it('stores the folded Latin display form including diacritics and inner spaces',
         ->and(AgentName::display("\u{FF2D}iyu"))->toBe('Miyu')
         ->and(AgentName::display('Próbniczek'))->toBe('Próbniczek')
         ->and(AgentName::display(' Imp Ticketodziób '))->toBe('Imp Ticketodziób')
-        ->and(AgentName::display('Imp Pilnowacz Impów'))->toBe('Imp Pilnowacz Impów');
+        ->and(AgentName::display('Imp Pilnowacz Impów'))->toBe('Imp Pilnowacz Impów')
+        ->and(AgentName::display("\u{FB01}ru"))->toBe('firu');
+});
+
+it('rejects names that expand past the column length under NFKC', function () {
+    expect(fn () => AgentName::display(str_repeat("\u{FB03}", AgentName::MAX_LENGTH)))
+        ->toThrow(InvalidArgumentException::class);
 });
 
 it('rejects control, zero-width, bidi, mixed scripts, and doubled spaces', function (string $name) {

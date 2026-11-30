@@ -53,18 +53,18 @@ class EnrollmentController extends Controller
         $claim = AgentName::claim($display);
 
         DB::transaction(function () use ($enrollment, $validated, $display, $claim): void {
-            // Bind only on an exact stored name. A case/lookalike variant
-            // of an existing agent is a collision, not a silent attach.
-            $exact = Agent::query()->where('name', $display)->first();
-            $folded = Agent::query()->where('name_key', $claim)->first();
+            // Bind only on a byte-identical stored name. SQL collation
+            // must not turn miyu into Miyu — a case/lookalike variant
+            // is a collision, not a silent attach.
+            $existing = Agent::query()->where('name_key', $claim)->first();
 
-            if ($folded !== null && ($exact === null || $folded->id !== $exact->id)) {
+            if ($existing !== null && $existing->name !== $display) {
                 throw ValidationException::withMessages([
                     'name' => 'An agent with this name already exists.',
                 ]);
             }
 
-            $agent = $exact ?? Agent::query()->create(['name' => $display]);
+            $agent = $existing ?? Agent::query()->create(['name' => $display]);
 
             $enrollment->accept($agent, $validated['scopes']);
         });

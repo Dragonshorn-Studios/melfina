@@ -310,7 +310,7 @@ class AgentController extends Controller
         $this->authorize('update', $agent);
 
         $validated = $request->validate([
-            'name' => ['required', 'string', 'max:255', new UnreservedAgentName($agent->name), new UniqueAgentClaim($agent->id)],
+            'name' => ['required', 'string', 'max:255', new UnreservedAgentName($agent->name), new UniqueAgentClaim($agent->id, $agent->name)],
             'description' => ['nullable', 'string', 'max:500'],
             'status' => ['required', 'string', 'in:'.Agent::STATUS_ACTIVE.','.Agent::STATUS_DISABLED],
         ]);

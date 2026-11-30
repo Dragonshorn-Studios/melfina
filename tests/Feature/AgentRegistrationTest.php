@@ -308,6 +308,16 @@ it('enforces length limits on name, description, and persona', function () {
     expect(AgentRegistration::count())->toBe(0);
 });
 
+it('rejects a name that expands past the column length under NFKC', function () {
+    $result = ($this->mcpJson)('request_registration', [
+        'name' => str_repeat("\u{FB03}", AgentRegistration::NAME_MAX),
+        'description' => 'n',
+    ]);
+
+    expect($result['isError'] ?? false)->toBeTrue()
+        ->and(AgentRegistration::count())->toBe(0);
+});
+
 it('stores a multi-byte persona at the character contract', function () {
     // 17_000 4-byte characters is 68 KB — over MySQL TEXT (64 KB) and
     // under PERSONA_MAX. SQLite ignores the old TEXT limit; MySQL CI
