@@ -22,7 +22,7 @@ class ConsoleLayout extends Component
 
     public string $areaSubtitle;
 
-    /** @var array<int, array{title: string, items: array<int, array{label: string, href: string, active: bool}>}> */
+    /** @var array<int, array{title: string, items: array<int, array{label: string, href: string, active: bool, icon: string, create: bool}>}> */
     public array $sections = [];
 
     /** @var array<int, array{title: string, items: array<int, array{type: string, id: int, label: string, href: string, meta: string, starred: bool, active: bool}>}> */
@@ -107,50 +107,50 @@ class ConsoleLayout extends Component
         };
     }
 
-    /** @return array<int, array{title: string, items: array<int, array{label: string, href: string, active: bool}>}> */
+    /** @return array<int, array{title: string, items: array<int, array{label: string, href: string, active: bool, icon: string, create: bool}>}> */
     private function staticSections(string $area): array
     {
         $sections = match ($area) {
             'agents' => [
                 ['title' => 'Navigate', 'items' => [
-                    $this->staticItem('Agent roster', route('console.agents.index'), request()->routeIs('console.agents.index')),
-                    $this->staticItem('New agent', route('console.agents.create'), request()->routeIs('console.agents.create')),
-                    $this->staticItem('Groups', route('console.groups.index'), request()->routeIs('console.groups.index')),
-                    $this->staticItem('New group', route('console.groups.create'), request()->routeIs('console.groups.create')),
+                    $this->staticItem('Agent roster', route('console.agents.index'), request()->routeIs('console.agents.index'), '◈'),
+                    $this->staticItem('New agent', route('console.agents.create'), request()->routeIs('console.agents.create'), '◈', true),
+                    $this->staticItem('Groups', route('console.groups.index'), request()->routeIs('console.groups.index'), '◍'),
+                    $this->staticItem('New group', route('console.groups.create'), request()->routeIs('console.groups.create'), '◍', true),
                 ]],
             ],
             'files' => [
                 ['title' => 'Navigate', 'items' => [
-                    $this->staticItem('Shared spaces', route('console.shared.index'), request()->routeIs('console.shared.index')),
-                    $this->staticItem('New shared space', route('console.shared.create'), request()->routeIs('console.shared.create')),
-                    $this->staticItem('Agent roster', route('console.agents.index'), false),
+                    $this->staticItem('Shared spaces', route('console.shared.index'), request()->routeIs('console.shared.index'), '▤'),
+                    $this->staticItem('New shared space', route('console.shared.create'), request()->routeIs('console.shared.create'), '▤', true),
+                    $this->staticItem('Agent roster', route('console.agents.index'), false, '◈'),
                 ]],
             ],
             'knowledge' => [
                 ['title' => 'Navigate', 'items' => [
-                    $this->staticItem('All entries', route('console.knowledge.index'), request()->routeIs('console.knowledge.index')),
-                    $this->staticItem('Constellation', route('console.knowledge.graph'), request()->routeIs('console.knowledge.graph')),
-                    $this->staticItem('New entry', route('console.knowledge.create'), request()->routeIs('console.knowledge.create')),
+                    $this->staticItem('All entries', route('console.knowledge.index'), request()->routeIs('console.knowledge.index'), '✦'),
+                    $this->staticItem('Constellation', route('console.knowledge.graph'), request()->routeIs('console.knowledge.graph'), '✧'),
+                    $this->staticItem('New entry', route('console.knowledge.create'), request()->routeIs('console.knowledge.create'), '✦', true),
                 ]],
             ],
             'messages' => [
                 ['title' => 'Navigate', 'items' => [
-                    $this->staticItem('Inbox', route('console.messages.index'), request()->routeIs('console.messages.index')),
-                    $this->staticItem('Agent roster', route('console.agents.index'), false),
+                    $this->staticItem('Inbox', route('console.messages.index'), request()->routeIs('console.messages.index'), '✉'),
+                    $this->staticItem('Agent roster', route('console.agents.index'), false, '◈'),
                 ]],
             ],
             'connect' => [
                 ['title' => 'Navigate', 'items' => [
-                    $this->staticItem('MCP guide', route('console.mcp.connect'), request()->routeIs('console.mcp.connect')),
-                    $this->staticItem('OAuth clients', route('console.clients.index'), request()->routeIs('console.clients.*')),
-                    $this->staticItem('Fleet keys', route('console.dashboard'), false),
+                    $this->staticItem('MCP guide', route('console.mcp.connect'), request()->routeIs('console.mcp.connect'), '⌁'),
+                    $this->staticItem('OAuth clients', route('console.clients.index'), request()->routeIs('console.clients.*'), '▣'),
+                    $this->staticItem('Fleet keys', route('console.dashboard'), false, '⚿'),
                 ]],
             ],
             default => [
                 ['title' => 'Create', 'items' => [
-                    $this->staticItem('New agent', route('console.agents.create'), false),
-                    $this->staticItem('New shared space', route('console.shared.create'), false),
-                    $this->staticItem('New knowledge entry', route('console.knowledge.create'), false),
+                    $this->staticItem('New agent', route('console.agents.create'), false, '◈', true),
+                    $this->staticItem('New shared space', route('console.shared.create'), false, '▤', true),
+                    $this->staticItem('New knowledge entry', route('console.knowledge.create'), false, '✦', true),
                 ]],
             ],
         };
@@ -158,10 +158,10 @@ class ConsoleLayout extends Component
         return $sections;
     }
 
-    /** @return array{label: string, href: string, active: bool} */
-    private function staticItem(string $label, string $href, bool $active): array
+    /** @return array{label: string, href: string, active: bool, icon: string, create: bool} */
+    private function staticItem(string $label, string $href, bool $active, string $icon, bool $create = false): array
     {
-        return ['label' => $label, 'href' => $href, 'active' => $active];
+        return ['label' => $label, 'href' => $href, 'active' => $active, 'icon' => $icon, 'create' => $create];
     }
 
     /** @return array<int, array{title: string, items: array<int, array{type: string, id: int, label: string, href: string, meta: string, starred: bool, active: bool}>}> */

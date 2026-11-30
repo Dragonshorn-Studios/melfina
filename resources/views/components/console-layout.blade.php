@@ -68,6 +68,12 @@
                             @foreach ($section['items'] as $item)
                                 <a class="if-context-nav__item{{ $item['active'] ? ' is-active' : '' }}" href="{{ $item['href'] }}"
                                     @if($item['active']) aria-current="page" @endif>
+                                    <span class="console-nav-static__icon{{ $item['create'] ? ' is-create' : '' }}" aria-hidden="true">
+                                        <span>{{ $item['icon'] }}</span>
+                                        @if ($item['create'])
+                                            <span class="console-nav-static__plus">+</span>
+                                        @endif
+                                    </span>
                                     <span>{{ $item['label'] }}</span>
                                 </a>
                             @endforeach
