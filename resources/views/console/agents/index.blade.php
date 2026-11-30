@@ -32,7 +32,12 @@
                 <tbody>
                     @foreach ($agents as $agent)
                         <tr class="border-b border-border/50">
-                            <td class="py-2 pr-4 text-cream">{{ $agent->name }}</td>
+                            <td class="py-2 pr-4 text-cream">
+                                <div class="inline-flex items-center gap-2">
+                                    <x-console-star-button :type="\App\Support\ConsoleNavigation::TYPE_AGENT" :id="$agent->id" :label="$agent->name" />
+                                    <span>{{ $agent->name }}</span>
+                                </div>
+                            </td>
                             <td class="py-2 pr-4 {{ $agent->isActive() ? 'text-amber' : 'text-danger' }}">{{ $agent->status }}</td>
                             <td class="py-2 pr-4 text-steel">{{ $agent->files_count }}</td>
                             <td class="py-2 pr-4 text-steel">{{ $agent->key_hash ? 'issued' : '—' }}</td>

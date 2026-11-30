@@ -54,7 +54,8 @@ it('lets the owner into the console', function () {
         ->assertSee('id="melfina-confirm"', false)
         ->assertSee('data-confirm="Issue a fleet key under this name?', false)
         ->assertSee('onsubmit="return window.__melfinaConfirm', false)
-        ->assertSee('lg:sticky', false);
+        ->assertSee('if-rail-layout', false)
+        ->assertSee('data-if-brand="melfina"', false);
 });
 
 it('forbids non-owner users from owner routes', function () {

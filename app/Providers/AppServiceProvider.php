@@ -4,6 +4,7 @@ namespace App\Providers;
 
 use App\Mcp\Auth\AttachTokenAgent;
 use App\Mcp\Auth\RenderMcpAuthorizationPage;
+use App\Support\ConsoleNavigation;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 use Laravel\Passport\Events\AccessTokenCreated;
@@ -16,7 +17,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
-        //
+        $this->app->singleton(ConsoleNavigation::class);
     }
 
     /**

@@ -24,7 +24,12 @@
                 <tbody>
                     @foreach ($spaces as $space)
                         <tr class="border-b border-border/50">
-                            <td class="py-2 pr-4 text-cream">{{ $space->name }}</td>
+                            <td class="py-2 pr-4 text-cream">
+                                <div class="inline-flex items-center gap-2">
+                                    <x-console-star-button :type="\App\Support\ConsoleNavigation::TYPE_SHARED" :id="$space->id" :label="$space->name" />
+                                    <span>{{ $space->name }}</span>
+                                </div>
+                            </td>
                             <td class="py-2 pr-4 text-steel">{{ $space->acl_entries_count + $space->group_acl_entries_count }}</td>
                             <td class="py-2 pr-4 text-steel">{{ $space->files_count }}</td>
                             <td class="py-2 text-right">
