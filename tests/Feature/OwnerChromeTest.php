@@ -69,6 +69,54 @@ it('stars agents and knowledge entries into the navigation rail', function () {
         ->value('starred_at'))->toBeNull();
 });
 
+it('caps and orders starred navigation sections and renders star state', function () {
+    $entries = collect(range(1, 7))->map(fn (int $index) => KnowledgeEntry::factory()->create([
+        'name' => "Navigation {$index}",
+    ]));
+
+    foreach ($entries as $index => $entry) {
+        ConsoleNavigationItem::query()->create([
+            'user_id' => $this->owner->id,
+            'item_type' => ConsoleNavigation::TYPE_KNOWLEDGE,
+            'item_id' => $entry->id,
+            'starred_at' => now()->subMinutes($index),
+        ]);
+    }
+
+    $response = $this->actingAs($this->owner)
+        ->get(route('console.dashboard'))
+        ->assertOk();
+
+    $response->assertSeeInOrder([
+        'Navigation 1',
+        'Navigation 2',
+        'Navigation 3',
+        'Navigation 4',
+        'Navigation 5',
+    ], false);
+    $response->assertDontSee('Navigation 6')
+        ->assertDontSee('Navigation 7');
+
+    $this->actingAs($this->owner)
+        ->get(route('console.knowledge.index'))
+        ->assertOk()
+        ->assertSee('aria-pressed="true"', false);
+});
+
+it('records shared spaces as recent navigation items', function () {
+    $space = SharedSpace::factory()->create(['name' => 'fleet-ops']);
+
+    $this->actingAs($this->owner)
+        ->get(route('console.shared.show', $space))
+        ->assertOk();
+
+    expect(ConsoleNavigationItem::query()
+        ->where('item_type', ConsoleNavigation::TYPE_SHARED)
+        ->where('item_id', $space->id)
+        ->whereNotNull('last_viewed_at')
+        ->exists())->toBeTrue();
+});
+
 it('records opened agents and knowledge entries as recent navigation items', function () {
     $entry = KnowledgeEntry::factory()->create(['name' => 'Docking checklist']);
 
