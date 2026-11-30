@@ -1,3 +1,4 @@
+// The knowledge graph viewer — plain SVG, no chart library.
 import './knowledge-graph.js';
 
 // Styled confirmation for destructive console forms: any <form> with a

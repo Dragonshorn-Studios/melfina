@@ -8,17 +8,12 @@ use App\Models\KnowledgeEntry;
 use App\Models\KnowledgeEntryRedirect;
 use App\Models\KnowledgeIdentifier;
 use App\Models\KnowledgeIdentifierKind;
-use App\Models\KnowledgeIdentityStatus;
-use App\Models\KnowledgeLink;
-use App\Models\KnowledgeObservationKind;
 use App\Models\KnowledgePredicate;
 use App\Models\User;
 use App\Services\KnowledgeEntryWriter;
 use App\Services\KnowledgeGraph;
 use App\Services\KnowledgeIdentityAdmin;
 use App\Services\KnowledgeIdentityContext;
-use App\Services\KnowledgeIdentityResolver;
-use App\Services\KnowledgeIdentityResult;
 use App\Services\PersonaLinks;
 use App\Support\KnowledgeName;
 use Illuminate\Http\RedirectResponse;
@@ -151,159 +146,24 @@ class KnowledgeController extends Controller
      */
     public function graph(Request $request, KnowledgeGraph $graph): View
     {
-        $focus = $request->integer('focus') ?: null;
+        $focus = KnowledgeGraph::parseId($request->query('focus'));
+        $snapshot = $graph->constellation($focus);
+        $linkId = KnowledgeGraph::parseId($request->query('link'));
+
+        if ($linkId !== null && ! collect($snapshot['links'])->contains(
+            fn (array $link) => (int) $link['id'] === $linkId,
+        )) {
+            $linkId = null;
+        }
 
         return view('console.knowledge.graph', [
-            'snapshot' => $graph->constellation($focus),
+            'snapshot' => $snapshot,
             'focusId' => $focus,
+            'linkId' => $linkId,
             'types' => KnowledgeEntry::TYPES,
             'predicates' => KnowledgePredicate::values(),
             'entries' => KnowledgeEntry::query()->orderBy('name_lower')->get(['id', 'name', 'type']),
-            'routes' => [
-                'edit' => url('/console/knowledge'),
-                'confirm' => route('console.knowledge.links.confirm', ['link' => 0]),
-                'permanent' => route('console.knowledge.links.permanent', ['link' => 0]),
-                'update' => route('console.knowledge.links.update', ['link' => 0]),
-                'destroy' => route('console.knowledge.links.destroy', ['link' => 0]),
-                'graph' => route('console.knowledge.graph'),
-            ],
         ]);
-    }
-
-    public function storeLink(Request $request, KnowledgeGraph $graph): RedirectResponse
-    {
-        $validated = $request->validate([
-            'from' => ['required', 'string', 'max:200'],
-            'to' => ['required', 'string', 'max:200'],
-            'predicate' => ['required', 'string', Rule::in(KnowledgePredicate::values())],
-            'note' => ['nullable', 'string', 'max:500'],
-            'source' => ['nullable', 'string', 'max:500'],
-            'create_missing' => ['nullable', 'boolean'],
-        ]);
-
-        $result = $graph->connect(
-            author: 'owner',
-            authorKind: KnowledgeAuthorKind::Owner,
-            from: $validated['from'],
-            to: $validated['to'],
-            predicate: KnowledgePredicate::from($validated['predicate']),
-            note: $validated['note'] ?? null,
-            source: $validated['source'] ?? null,
-            createMissing: $request->boolean('create_missing'),
-            identity: KnowledgeIdentityContext::forOwner(),
-        );
-
-        if (! $result->ok) {
-            $message = $result->error ?? 'Could not write the link.';
-            if ($result->unresolved !== null) {
-                $missing = implode(' / ', $result->unresolved);
-                $message = "Unknown entity ({$missing}). Create it first, or check create-if-missing.";
-            }
-
-            return redirect()
-                ->route('console.knowledge.graph')
-                ->withErrors(['link' => $message]);
-        }
-
-        $fromId = $result->link->from_entry_id;
-
-        return redirect()
-            ->route('console.knowledge.graph', ['focus' => $fromId, 'link' => $result->link->id])
-            ->with('status', "Link {$result->link->predicate->value} recorded — confidence {$result->link->confidence}.");
-    }
-
-    public function confirmLink(KnowledgeLink $link, KnowledgeGraph $graph): RedirectResponse
-    {
-        $graph->confirm($link);
-
-        return redirect()
-            ->route('console.knowledge.graph', ['focus' => $link->from_entry_id, 'link' => $link->id])
-            ->with('status', 'Link confirmed — owner floor.');
-    }
-
-    public function permanentLink(Request $request, KnowledgeLink $link, KnowledgeGraph $graph): RedirectResponse
-    {
-        $lock = $request->boolean('permanent', true);
-        $graph->setPermanent($link, $lock);
-        $link->refresh();
-
-        return redirect()
-            ->route('console.knowledge.graph', ['focus' => $link->from_entry_id, 'link' => $link->id])
-            ->with('status', $lock ? 'Link marked permanent. Agents cannot retract it.' : 'Permanent lock lifted.');
-    }
-
-    public function retractLink(KnowledgeLink $link, KnowledgeGraph $graph): RedirectResponse
-    {
-        $fromId = $link->from_entry_id;
-        $graph->connect(
-            author: 'owner',
-            authorKind: KnowledgeAuthorKind::Owner,
-            from: $link->fromEntry->name,
-            to: $link->toEntry->name,
-            predicate: $link->predicate,
-            op: KnowledgeObservationKind::LinkRetract,
-            identity: KnowledgeIdentityContext::forOwner(),
-            fromId: $link->from_entry_id,
-            toId: $link->to_entry_id,
-        );
-
-        return redirect()
-            ->route('console.knowledge.graph', ['focus' => $fromId])
-            ->with('status', 'Link retracted.');
-    }
-
-    public function updateLink(Request $request, KnowledgeLink $link, KnowledgeGraph $graph): RedirectResponse
-    {
-        $validated = $request->validate([
-            'from' => ['required', 'string', 'max:200'],
-            'to' => ['required', 'string', 'max:200'],
-            'predicate' => ['required', 'string', Rule::in(KnowledgePredicate::values())],
-        ]);
-
-        $from = app(KnowledgeIdentityResolver::class)
-            ->resolve(KnowledgeIdentityContext::forOwner(), query: $validated['from']);
-        $to = app(KnowledgeIdentityResolver::class)
-            ->resolve(KnowledgeIdentityContext::forOwner(), query: $validated['to']);
-        $endError = $this->linkEndError($from) ?? $this->linkEndError($to);
-        if ($endError !== null || $from->entry === null || $to->entry === null) {
-            return redirect()
-                ->route('console.knowledge.graph', ['focus' => $link->from_entry_id, 'link' => $link->id])
-                ->withErrors(['link' => $endError ?? 'Both ends must already exist to fix a link.']);
-        }
-
-        $result = $graph->retarget(
-            $link,
-            KnowledgePredicate::from($validated['predicate']),
-            $from->entry,
-            $to->entry,
-        );
-
-        if (! $result->ok) {
-            return redirect()
-                ->route('console.knowledge.graph', ['focus' => $link->from_entry_id, 'link' => $link->id])
-                ->withErrors(['link' => $result->error ?? 'Could not fix the link.']);
-        }
-
-        return redirect()
-            ->route('console.knowledge.graph', ['focus' => $result->link->from_entry_id, 'link' => $result->link->id])
-            ->with('status', 'Link fixed.');
-    }
-
-    private function linkEndError(KnowledgeIdentityResult $resolved): ?string
-    {
-        if ($resolved->found()) {
-            return null;
-        }
-
-        if ($resolved->status === KnowledgeIdentityStatus::Ambiguous) {
-            return "'{$resolved->input}' matches more than one entity. Use a unique name or resolve the collision first.";
-        }
-
-        if (is_string($resolved->error) && $resolved->error !== '') {
-            return $resolved->error;
-        }
-
-        return 'Both ends must already exist to fix a link.';
     }
 
     /**
@@ -411,17 +271,6 @@ class KnowledgeController extends Controller
         ]);
 
         $name = trim($validated['name']);
-        $nameLower = KnowledgeName::normalize($name);
-
-        $collision = KnowledgeEntry::query()
-            ->where('name_lower', $nameLower)
-            ->when($entry, fn ($q) => $q->whereKeyNot($entry->id))
-            ->first();
-        if ($collision !== null) {
-            throw ValidationException::withMessages([
-                'name' => "'{$collision->name}' already uses this name.",
-            ]);
-        }
 
         $result = $writer->upsert(
             context: KnowledgeIdentityContext::forOwner(),
@@ -430,8 +279,8 @@ class KnowledgeController extends Controller
             entryName: $entry?->name ?? $name,
             entryId: $entry?->id,
             type: $validated['type'],
-            aliases: $request->exists('aliases') ? self::lines($validated['aliases'] ?? null) : null,
-            related: self::lines($validated['related'] ?? null),
+            aliases: $request->exists('aliases') ? KnowledgeEntryWriter::lines($validated['aliases'] ?? null) : null,
+            related: KnowledgeEntryWriter::lines($validated['related'] ?? null),
             fields: [
                 'summary' => $validated['summary'] ?? '',
                 'state' => $validated['state'] ?? '',
@@ -441,6 +290,7 @@ class KnowledgeController extends Controller
             verified: $request->boolean('verified'),
             allowRename: $entry !== null,
             renameTo: $name,
+            createOnly: $entry === null,
         );
 
         if ($result->conflict) {
@@ -456,22 +306,5 @@ class KnowledgeController extends Controller
         }
 
         return $result->entry;
-    }
-
-    /**
-     * The console edits alias/related lists as one-per-line text —
-     * identical to the MCP tool's array contract after splitting.
-     *
-     * @return list<string>
-     */
-    private static function lines(?string $raw): array
-    {
-        return collect(preg_split('/\R/', (string) $raw))
-            ->map(fn (string $line) => trim($line))
-            ->filter()
-            ->unique()
-            ->take(20)
-            ->values()
-            ->all();
     }
 }
