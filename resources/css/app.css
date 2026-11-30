@@ -337,6 +337,19 @@ pre {
         grid-column: 1 / -1;
     }
 
+    .console-shell.is-collapsed {
+        grid-template-columns: 52px minmax(0, 1fr);
+    }
+
+    .console-shell.is-collapsed .console-context {
+        display: none;
+    }
+
+    .console-shell.is-collapsed .if-rail-content {
+        grid-column: 2;
+        grid-row: 1;
+    }
+
     .console-content {
         padding: 18px 16px 40px;
     }
