@@ -888,15 +888,10 @@ const KnowledgeGraphSimple = {
             return;
         }
 
-        // Reload data focused on an id the canvas has not seen, then centre
-        // on where it landed. A freshly created entry or a search result
-        // outside the loaded snapshot is still worth focusing: the reload
-        // is what brings it into view.
-        // Centring before the layout would use stale (or missing) coordinates
-        // and poison the view transform with NaN. An id the canvas has not
-        // seen - a freshly created entry, or a search result outside the
-        // loaded snapshot - is still worth focusing: the reload is what
-        // brings it into view.
+        // Reload data focused on an id the canvas has not seen. Only the
+        // reload gives freshly created or off-snapshot entities laid-out
+        // coordinates; selecting earlier would use stale or missing x/y
+        // values and poison the view transform with NaN.
         this.loadData(nodeId).then(() => {
             const laid = this.state.nodes.find(n => String(n.id) === String(nodeId));
             if (!laid || !Number.isFinite(laid.x) || !Number.isFinite(laid.y)) {
@@ -1094,15 +1089,15 @@ const KnowledgeGraphSimple = {
         layer.innerHTML = '';
 
         const gridSize = 50;
-        const halfWidth = this.config.width / 2;
-        const halfHeight = this.config.height / 2;
+        const width = this.config.width;
+        const height = this.config.height;
 
-        for (let x = -halfWidth; x <= halfWidth; x += gridSize) {
-            layer.appendChild(this.createLine(x, -halfHeight, x, halfHeight, this.config.colors.grid, 0.5, 0.3));
+        for (let x = 0; x <= width; x += gridSize) {
+            layer.appendChild(this.createLine(x, 0, x, height, this.config.colors.grid, 0.5, 0.3));
         }
 
-        for (let y = -halfHeight; y <= halfHeight; y += gridSize) {
-            layer.appendChild(this.createLine(-halfWidth, y, halfWidth, y, this.config.colors.grid, 0.5, 0.3));
+        for (let y = 0; y <= height; y += gridSize) {
+            layer.appendChild(this.createLine(0, y, width, y, this.config.colors.grid, 0.5, 0.3));
         }
     },
 
