@@ -28,7 +28,12 @@
                 <tbody>
                     @foreach ($groups as $group)
                         <tr class="border-b border-border/50">
-                            <td class="py-2 pr-4 text-cream">{{ $group->name }}</td>
+                            <td class="py-2 pr-4 text-cream">
+                                <div class="inline-flex items-center gap-2">
+                                    <x-console-star-button :type="\App\Support\ConsoleNavigation::TYPE_GROUP" :id="$group->id" :label="$group->name" />
+                                    <span>{{ $group->name }}</span>
+                                </div>
+                            </td>
                             <td class="py-2 pr-4 text-steel">{{ $group->agents_count }}</td>
                             <td class="py-2 pr-4 text-steel">{{ $group->mainPerson?->name ?? '—' }}</td>
                             <td class="py-2 text-right">

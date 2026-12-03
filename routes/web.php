@@ -5,6 +5,7 @@ use App\Http\Controllers\Auth\RegisteredOwnerController;
 use App\Http\Controllers\Console\AdminKeyController;
 use App\Http\Controllers\Console\AgentController;
 use App\Http\Controllers\Console\AgentGroupController;
+use App\Http\Controllers\Console\ConsoleNavigationController;
 use App\Http\Controllers\Console\DashboardController;
 use App\Http\Controllers\Console\EnrollKeyController;
 use App\Http\Controllers\Console\EnrollmentController;
@@ -17,6 +18,8 @@ use App\Http\Controllers\Console\MessageController;
 use App\Http\Controllers\Console\RegistrationController;
 use App\Http\Controllers\Console\SetupController;
 use App\Http\Controllers\Console\SharedSpaceController;
+use App\Http\Middleware\RecordConsoleNavigation;
+use App\Support\ConsoleNavigation;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', function () {
@@ -36,7 +39,12 @@ Route::post('logout', [AuthenticatedSessionController::class, 'destroy'])
     ->middleware('auth')
     ->name('logout');
 
-Route::middleware(['auth', 'owner', 'schema'])->prefix('console')->name('console.')->group(function () {
+Route::middleware(['auth', 'owner', 'schema', RecordConsoleNavigation::class])->prefix('console')->name('console.')->group(function () {
+    Route::post('navigation/{type}/{id}/star', [ConsoleNavigationController::class, 'toggleStar'])
+        ->whereIn('type', ConsoleNavigation::types())
+        ->whereNumber('id')
+        ->name('navigation.star');
+
     Route::get('setup', [SetupController::class, 'show'])->name('setup.show');
     Route::post('setup', [SetupController::class, 'run'])->name('setup.run');
 

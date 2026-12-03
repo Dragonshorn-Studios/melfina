@@ -51,7 +51,12 @@
                 <tbody>
                     @foreach ($entries as $entry)
                         <tr class="border-b border-border/50">
-                            <td class="py-2 pr-4 text-cream">{{ $entry->name }}</td>
+                            <td class="py-2 pr-4 text-cream">
+                                <div class="inline-flex items-center gap-2">
+                                    <x-console-star-button :type="\App\Support\ConsoleNavigation::TYPE_KNOWLEDGE" :id="$entry->id" :label="$entry->name" />
+                                    <span>{{ $entry->name }}</span>
+                                </div>
+                            </td>
                             <td class="py-2 pr-4 text-steel">{{ $entry->type }}</td>
                             <td class="max-w-56 truncate py-2 pr-4 text-steel" title="{{ $entry->summary }}">{{ $entry->summary }}</td>
                             <td class="py-2 pr-4 text-steel">{{ $entry->version }}</td>

@@ -1,6 +1,30 @@
 // The knowledge graph viewer — plain SVG, no chart library.
 import './knowledge-graph.js';
 
+const consoleShell = document.querySelector('.console-shell');
+const collapseConsoleNav = document.getElementById('console-collapse-nav');
+const expandConsoleNav = document.getElementById('console-expand-nav');
+
+if (consoleShell && collapseConsoleNav && expandConsoleNav) {
+    const key = 'melfina-console-nav-collapsed';
+    const applyCollapsed = (collapsed) => {
+        consoleShell.classList.toggle('is-collapsed', collapsed);
+        expandConsoleNav.hidden = !collapsed;
+    };
+
+    applyCollapsed(localStorage.getItem(key) === '1');
+
+    collapseConsoleNav.addEventListener('click', () => {
+        applyCollapsed(true);
+        localStorage.setItem(key, '1');
+    });
+
+    expandConsoleNav.addEventListener('click', () => {
+        applyCollapsed(false);
+        localStorage.setItem(key, '0');
+    });
+}
+
 // Styled confirmation for destructive console forms: any <form> with a
 // data-confirm="…" attribute is intercepted and gated behind the shared
 // <dialog id="melfina-confirm"> rendered by the console layout. The flag

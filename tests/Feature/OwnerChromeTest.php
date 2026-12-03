@@ -1,10 +1,15 @@
 <?php
 
 use App\Models\Agent;
+use App\Models\AgentGroup;
+use App\Models\ConsoleNavigationItem;
 use App\Models\Instruction;
+use App\Models\KnowledgeEntry;
 use App\Models\SharedSpace;
 use App\Models\User;
 use App\Models\VfsFile;
+use App\Support\ConsoleNavigation;
+use Illuminate\Http\UploadedFile;
 
 beforeEach(function () {
     $this->owner = User::factory()->owner()->create();
@@ -18,8 +23,244 @@ it('renders the sidebar with agents and section links', function () {
         ->assertSee($this->agent->name)
         ->assertSee(route('console.agents.show', $this->agent))
         ->assertSee(route('console.shared.index'))
-        ->assertSee(route('console.clients.index'))
+        ->assertSee(route('console.mcp.connect'))
         ->assertSee(route('console.agents.create'));
+});
+
+it('stars agents and knowledge entries into the navigation rail', function () {
+    $entry = KnowledgeEntry::factory()->create(['name' => 'Gravity runbook']);
+
+    $this->actingAs($this->owner)
+        ->from(route('console.agents.index'))
+        ->post(route('console.navigation.star', ['type' => ConsoleNavigation::TYPE_AGENT, 'id' => $this->agent->id]))
+        ->assertRedirect(route('console.agents.index'));
+
+    $this->actingAs($this->owner)
+        ->from(route('console.knowledge.index'))
+        ->post(route('console.navigation.star', ['type' => ConsoleNavigation::TYPE_KNOWLEDGE, 'id' => $entry->id]))
+        ->assertRedirect(route('console.knowledge.index'));
+
+    expect(ConsoleNavigationItem::query()
+        ->where('item_type', ConsoleNavigation::TYPE_AGENT)
+        ->where('item_id', $this->agent->id)
+        ->whereNotNull('starred_at')
+        ->exists())->toBeTrue()
+        ->and(ConsoleNavigationItem::query()
+            ->where('item_type', ConsoleNavigation::TYPE_KNOWLEDGE)
+            ->where('item_id', $entry->id)
+            ->whereNotNull('starred_at')
+            ->exists())->toBeTrue();
+
+    $this->actingAs($this->owner)
+        ->get(route('console.dashboard'))
+        ->assertOk()
+        ->assertSee('starred agents')
+        ->assertSee('starred knowledge')
+        ->assertSee($this->agent->name)
+        ->assertSee('Gravity runbook');
+
+    $this->actingAs($this->owner)
+        ->from(route('console.agents.index'))
+        ->post(route('console.navigation.star', ['type' => ConsoleNavigation::TYPE_AGENT, 'id' => $this->agent->id]));
+
+    expect(ConsoleNavigationItem::query()
+        ->where('item_type', ConsoleNavigation::TYPE_AGENT)
+        ->where('item_id', $this->agent->id)
+        ->value('starred_at'))->toBeNull();
+});
+
+it('caps and orders starred navigation sections and renders star state', function () {
+    $entries = collect(range(1, 7))->map(fn (int $index) => KnowledgeEntry::factory()->create([
+        'name' => "Navigation {$index}",
+    ]));
+
+    foreach ($entries as $index => $entry) {
+        ConsoleNavigationItem::query()->create([
+            'user_id' => $this->owner->id,
+            'item_type' => ConsoleNavigation::TYPE_KNOWLEDGE,
+            'item_id' => $entry->id,
+            'starred_at' => now()->subMinutes($index),
+        ]);
+    }
+
+    $response = $this->actingAs($this->owner)
+        ->get(route('console.dashboard'))
+        ->assertOk();
+
+    $response->assertSeeInOrder([
+        'Navigation 1',
+        'Navigation 2',
+        'Navigation 3',
+        'Navigation 4',
+        'Navigation 5',
+    ], false);
+    $response->assertDontSee('Navigation 6')
+        ->assertDontSee('Navigation 7');
+
+    $this->actingAs($this->owner)
+        ->get(route('console.knowledge.index'))
+        ->assertOk()
+        ->assertSee('aria-pressed="true"', false);
+});
+
+it('records shared spaces as recent navigation items', function () {
+    $space = SharedSpace::factory()->create(['name' => 'fleet-ops']);
+
+    $this->actingAs($this->owner)
+        ->get(route('console.shared.show', $space))
+        ->assertOk();
+
+    expect(ConsoleNavigationItem::query()
+        ->where('item_type', ConsoleNavigation::TYPE_SHARED)
+        ->where('item_id', $space->id)
+        ->whereNotNull('last_viewed_at')
+        ->exists())->toBeTrue();
+});
+
+it('records opened agents and knowledge entries as recent navigation items', function () {
+    $entry = KnowledgeEntry::factory()->create(['name' => 'Docking checklist']);
+
+    $this->actingAs($this->owner)->get(route('console.agents.show', $this->agent))->assertOk();
+    $this->actingAs($this->owner)->get(route('console.knowledge.edit', $entry))->assertOk();
+
+    expect(ConsoleNavigationItem::query()
+        ->where('item_type', ConsoleNavigation::TYPE_AGENT)
+        ->where('item_id', $this->agent->id)
+        ->whereNotNull('last_viewed_at')
+        ->exists())->toBeTrue()
+        ->and(ConsoleNavigationItem::query()
+            ->where('item_type', ConsoleNavigation::TYPE_KNOWLEDGE)
+            ->where('item_id', $entry->id)
+            ->whereNotNull('last_viewed_at')
+            ->exists())->toBeTrue();
+
+    $this->actingAs($this->owner)
+        ->get(route('console.dashboard'))
+        ->assertOk()
+        ->assertSee('recent agents')
+        ->assertSee('recent knowledge')
+        ->assertSee($this->agent->name)
+        ->assertSee('Docking checklist');
+});
+
+it('stars shared spaces and groups into their navigation sections', function () {
+    $space = SharedSpace::factory()->create(['name' => 'fleet-ops']);
+    $group = AgentGroup::query()->create(['name' => 'navigation-wing']);
+
+    $this->actingAs($this->owner)
+        ->from(route('console.shared.index'))
+        ->post(route('console.navigation.star', ['type' => ConsoleNavigation::TYPE_SHARED, 'id' => $space->id]))
+        ->assertRedirect(route('console.shared.index'));
+
+    $this->actingAs($this->owner)
+        ->from(route('console.groups.index'))
+        ->post(route('console.navigation.star', ['type' => ConsoleNavigation::TYPE_GROUP, 'id' => $group->id]))
+        ->assertRedirect(route('console.groups.index'));
+
+    $this->actingAs($this->owner)
+        ->get(route('console.shared.index'))
+        ->assertOk()
+        ->assertSee('starred spaces')
+        ->assertSee('fleet-ops');
+
+    $this->actingAs($this->owner)
+        ->get(route('console.groups.index'))
+        ->assertOk()
+        ->assertSee('starred groups')
+        ->assertSee('navigation-wing');
+});
+
+it('records groups as recent and keeps stars when entities are viewed', function () {
+    $group = AgentGroup::query()->create(['name' => 'navigation-wing']);
+
+    $this->actingAs($this->owner)
+        ->post(route('console.navigation.star', ['type' => ConsoleNavigation::TYPE_AGENT, 'id' => $this->agent->id]));
+
+    $this->actingAs($this->owner)
+        ->get(route('console.groups.edit', $group))
+        ->assertOk();
+
+    $this->actingAs($this->owner)
+        ->get(route('console.agents.show', $this->agent))
+        ->assertOk();
+
+    expect(ConsoleNavigationItem::query()
+        ->where('item_type', ConsoleNavigation::TYPE_GROUP)
+        ->where('item_id', $group->id)
+        ->whereNotNull('last_viewed_at')
+        ->exists())->toBeTrue()
+        ->and(ConsoleNavigationItem::query()
+            ->where('item_type', ConsoleNavigation::TYPE_AGENT)
+            ->where('item_id', $this->agent->id)
+            ->whereNotNull('starred_at')
+            ->whereNotNull('last_viewed_at')
+            ->exists())->toBeTrue();
+
+    $this->actingAs($this->owner)
+        ->get(route('console.agents.index'))
+        ->assertOk()
+        ->assertSee('recent groups')
+        ->assertSee('navigation-wing');
+});
+
+it('does not record writes or non-html entity responses as recent items', function () {
+    $group = AgentGroup::query()->create(['name' => 'navigation-wing']);
+
+    $this->actingAs($this->owner)
+        ->put(route('console.groups.update', $group), [
+            'name' => 'navigation-wing',
+            'preamble' => '',
+            'main_person_entry_id' => '',
+            'agents' => [],
+        ])
+        ->assertRedirect();
+
+    $space = SharedSpace::factory()->create();
+
+    $this->actingAs($this->owner)
+        ->post(route('console.shared.upload', $space), [
+            'file' => UploadedFile::fake()->createWithContent('logo.png', 'png'),
+        ])->assertRedirect();
+
+    $this->actingAs($this->owner)
+        ->get(route('console.shared.file.raw', ['shared' => $space, 'path' => 'logo.png']))
+        ->assertOk();
+
+    expect(ConsoleNavigationItem::query()
+        ->whereNotNull('last_viewed_at')
+        ->exists())->toBeFalse();
+});
+
+it('prunes deleted entities without hiding older recent rows', function () {
+    $older = KnowledgeEntry::factory()->create(['name' => 'Older runbook']);
+    $deleted = KnowledgeEntry::factory()->create(['name' => 'Deleted runbook']);
+
+    ConsoleNavigationItem::query()->create([
+        'user_id' => $this->owner->id,
+        'item_type' => ConsoleNavigation::TYPE_KNOWLEDGE,
+        'item_id' => $older->id,
+        'last_viewed_at' => now()->subMinute(),
+    ]);
+    ConsoleNavigationItem::query()->create([
+        'user_id' => $this->owner->id,
+        'item_type' => ConsoleNavigation::TYPE_KNOWLEDGE,
+        'item_id' => $deleted->id,
+        'last_viewed_at' => now(),
+    ]);
+
+    $deleted->delete();
+
+    $this->actingAs($this->owner)
+        ->get(route('console.knowledge.index'))
+        ->assertOk()
+        ->assertSee('recent knowledge')
+        ->assertSee('Older runbook')
+        ->assertDontSee('Deleted runbook');
+
+    expect(ConsoleNavigationItem::query()
+        ->where('item_type', ConsoleNavigation::TYPE_KNOWLEDGE)
+        ->where('item_id', $deleted->id)
+        ->exists())->toBeFalse();
 });
 
 it('folds the global files and instructions indexes into the agent list', function () {
@@ -76,8 +317,8 @@ it('shows fleet stats and section links on the dashboard', function () {
         ->get(route('console.dashboard'))
         ->assertOk()
         ->assertSee('Fleet at a glance')
-        ->assertSee($this->agent->name)
-        ->assertSee(route('console.agents.show', $this->agent))
+        ->assertSee('data-if-brand="melfina"', false)
+        ->assertSee('if-rail-layout', false)
         ->assertSee(route('console.agents.index'))
         ->assertSee(route('console.shared.index'))
         ->assertSee(route('console.agents.create'));

@@ -1,5 +1,8 @@
+@layer theme, base, components, infernal, utilities;
+
 @import 'tailwindcss';
 @import './tokens.css';
+@import './vendor/infernal.css' layer(infernal);
 
 @source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
 @source '../../storage/framework/views/*.php';
@@ -18,11 +21,52 @@
     --color-border: #2a3a52;
 }
 
+/*
+ * Melfina composes its locked ship-console palette on top of the vendored
+ * Infernal SaaS library. The library file is replaced wholesale when
+ * re-vendored; product overrides stay here, mirroring Maomao's integration.
+ */
+[data-if-brand='melfina'] {
+    --if-bg: var(--color-void);
+    --if-bg-raised: var(--color-panel);
+    --if-surface: var(--color-panel);
+    --if-surface-2: color-mix(in srgb, var(--color-panel) 88%, var(--color-cream));
+    --if-surface-hover: color-mix(in srgb, var(--color-panel) 76%, var(--color-cream));
+    --if-line: var(--color-border);
+    --if-line-strong: color-mix(in srgb, var(--color-border) 72%, var(--color-steel));
+    --if-text: var(--color-cream);
+    --if-text-soft: var(--color-steel);
+    --if-muted: color-mix(in srgb, var(--color-steel) 78%, var(--color-void));
+    --if-accent: var(--color-amber);
+    --if-accent-ink: var(--color-void);
+    --if-accent-soft: color-mix(in srgb, var(--color-amber) 15%, var(--color-void));
+    --if-accent-line: var(--color-amber-dim);
+    --if-success: var(--color-amber);
+    --if-success-soft: color-mix(in srgb, var(--color-amber) 15%, var(--color-void));
+    --if-warning: var(--color-amber);
+    --if-warning-soft: color-mix(in srgb, var(--color-amber) 17%, var(--color-void));
+    --if-danger: var(--color-danger);
+    --if-danger-soft: color-mix(in srgb, var(--color-danger) 18%, var(--color-void));
+    --if-info: var(--color-steel);
+    --if-info-soft: color-mix(in srgb, var(--color-steel) 18%, var(--color-void));
+    --if-shadow: none;
+    --if-radius: var(--radius-console);
+    --if-radius-sm: var(--radius-console);
+    --if-font: var(--font-ui);
+    --if-mono: var(--font-mono);
+    --if-display: var(--font-ui);
+}
+
 html,
 body {
     background: var(--color-void);
     color: var(--color-cream);
     font-family: var(--font-ui);
+}
+
+body {
+    font-size: 14px;
+    line-height: 1.5;
 }
 
 .font-mono,
@@ -32,6 +76,239 @@ pre {
     font-family: var(--font-mono);
 }
 
+/* Infernal supplies the shell structure; these rules only return its
+   rounded SaaS geometry to Melfina's hard-edged console language. */
+[data-if-brand='melfina'] .if-rail-layout,
+[data-if-brand='melfina'] .if-rail__logo,
+[data-if-brand='melfina'] .if-rail__button,
+[data-if-brand='melfina'] .if-context-nav__item,
+[data-if-brand='melfina'] .if-badge,
+[data-if-brand='melfina'] .if-card,
+[data-if-brand='melfina'] .if-panel,
+[data-if-brand='melfina'] .if-dialog {
+    border-radius: var(--radius-console);
+}
+
+.console-shell {
+    grid-template-columns: 60px 270px minmax(0, 1fr);
+    min-height: 100vh;
+    border: 0;
+    overflow: visible;
+    background: var(--color-void);
+}
+
+.console-shell.is-collapsed {
+    grid-template-columns: 60px 0 minmax(0, 1fr);
+}
+
+.console-rail {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    border-color: var(--color-border);
+    background: var(--color-panel);
+}
+
+.console-rail__logo {
+    border-radius: var(--radius-console);
+}
+
+.console-rail__logout {
+    width: 40px;
+}
+
+.if-rail__button.is-active {
+    background: var(--if-accent-soft);
+    color: var(--if-accent);
+}
+
+.if-rail__button.is-active::before {
+    content: '';
+    position: absolute;
+    left: -7px;
+    top: 10px;
+    height: 20px;
+    width: 3px;
+    border-radius: 0;
+    background: var(--if-accent);
+}
+
+.console-context {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    border-color: var(--color-border);
+    background: var(--color-panel);
+}
+
+.console-context__footer {
+    border-top: 1px solid var(--color-border);
+    padding: 10px 11px 2px;
+}
+
+.console-context__user {
+    display: block;
+    overflow: hidden;
+    color: var(--color-steel);
+    font-family: var(--font-mono);
+    font-size: 10px;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.console-topbar {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    min-height: 54px;
+    border-color: var(--color-border);
+    background: color-mix(in srgb, var(--color-panel) 92%, var(--color-void));
+}
+
+.console-content {
+    width: min(1280px, 100%);
+    margin: 0 auto;
+    padding: 28px 32px 56px;
+}
+
+.console-agent-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-bottom: 24px;
+    border: 1px solid var(--color-border);
+    background: var(--color-panel);
+    padding: 4px;
+    border-radius: var(--radius-console);
+}
+
+.console-agent-tabs a {
+    border: 1px solid transparent;
+    color: var(--color-steel);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    letter-spacing: 0.12em;
+    padding: 7px 11px;
+    border-radius: var(--radius-console);
+}
+
+.console-agent-tabs a:hover {
+    color: var(--color-cream);
+}
+
+.console-agent-tabs a.is-active {
+    border-color: var(--color-amber);
+    background: var(--color-void);
+    color: var(--color-amber);
+}
+
+.console-nav-static__icon {
+    color: var(--if-muted);
+    display: grid;
+    flex: none;
+    font-size: 12px;
+    height: 18px;
+    place-items: center;
+    position: relative;
+    text-align: center;
+    width: 18px;
+}
+
+.if-context-nav__item.is-active .console-nav-static__icon {
+    color: var(--if-accent);
+}
+
+.console-nav-static__plus {
+    align-items: center;
+    background: var(--color-panel);
+    border: 1px solid var(--color-amber);
+    border-radius: 50%;
+    color: var(--color-amber);
+    display: flex;
+    font-family: var(--font-mono);
+    font-size: 8px;
+    font-weight: 700;
+    height: 10px;
+    justify-content: center;
+    line-height: 1;
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 10px;
+}
+
+.console-nav-entity.if-context-nav__item {
+    align-items: stretch;
+    gap: 2px;
+    padding: 2px 4px;
+}
+
+.console-nav-entity__link {
+    align-items: center;
+    display: flex;
+    flex: 1;
+    gap: 9px;
+    min-width: 0;
+    padding: 6px;
+}
+
+.console-nav-entity__icon {
+    color: var(--if-muted);
+    flex: none;
+    text-align: center;
+    width: 16px;
+}
+
+.console-nav-entity.is-active .console-nav-entity__icon {
+    color: var(--if-accent);
+}
+
+.console-nav-entity__body {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+}
+
+.console-nav-entity__label,
+.console-nav-entity__meta {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.console-nav-entity__meta {
+    color: var(--if-muted);
+    font-family: var(--font-mono);
+    font-size: 9px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+}
+
+.console-nav-entity__star-form {
+    align-items: center;
+    display: flex;
+    margin: 0;
+}
+
+.console-nav-entity__star {
+    align-items: center;
+    background: transparent;
+    border: 0;
+    color: var(--if-muted);
+    display: flex;
+    font-size: 13px;
+    height: 28px;
+    justify-content: center;
+    padding: 0;
+    width: 26px;
+}
+
+.console-nav-entity__star:hover,
+.console-nav-entity__star.is-starred {
+    color: var(--if-accent);
+}
+
 .kg-stage {
     background: var(--color-void);
     box-shadow: inset 0 1px 0 0 rgba(232, 168, 56, 0.08);
@@ -39,4 +316,45 @@ pre {
 
 .kg-svg {
     display: block;
+}
+
+@media (max-width: 720px) {
+    .console-shell {
+        grid-template-columns: 52px minmax(0, 1fr);
+    }
+
+    .console-rail,
+    .console-context {
+        height: auto;
+        position: static;
+    }
+
+    .console-context {
+        max-height: 48vh;
+    }
+
+    .console-shell .if-rail-content {
+        grid-column: 1 / -1;
+    }
+
+    .console-shell.is-collapsed {
+        grid-template-columns: 52px minmax(0, 1fr);
+    }
+
+    .console-shell.is-collapsed .console-context {
+        display: none;
+    }
+
+    .console-shell.is-collapsed .if-rail-content {
+        grid-column: 2;
+        grid-row: 1;
+    }
+
+    .console-content {
+        padding: 18px 16px 40px;
+    }
+
+    .console-topbar {
+        position: static;
+    }
 }

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
+<html lang="{{ str_replace('_', '-', app()->getLocale()) }}" data-if-theme="dark" data-if-brand="melfina">
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,134 +10,152 @@
         @vite(['resources/css/app.css', 'resources/js/app.js'])
     </head>
     <body class="min-h-screen bg-void text-cream antialiased">
-        <div class="flex min-h-screen flex-col lg:flex-row">
-            @if (auth()->guest() || $bare)
-                <div class="mx-auto flex w-full max-w-3xl flex-1 flex-col px-6 py-12">
-                    <header class="mb-10 flex items-center gap-3 border-b border-border pb-6">
-                        <svg class="h-8 w-8 shrink-0 text-amber" viewBox="0 0 48 48" fill="none" aria-hidden="true">
-                            <path d="M24 4 L28 16 L44 20 L28 24 L24 44 L20 24 L4 20 L20 16 Z" stroke="currentColor" stroke-width="2" fill="none"/>
-                            <circle cx="24" cy="20" r="3" fill="currentColor"/>
-                        </svg>
-                        <p class="font-mono text-xs tracking-[0.2em] text-amber">MELFINA</p>
-                        @auth
-                            <form method="POST" action="{{ route('logout') }}" class="ml-auto">
-                                @csrf
-                                <button type="submit" class="font-mono text-xs text-steel underline decoration-border underline-offset-4 hover:text-amber">
-                                    logout
-                                </button>
-                            </form>
-                        @endauth
-                    </header>
-                    {{ $slot }}
-                </div>
-            @else
-            <aside class="flex shrink-0 flex-col border-b border-border bg-panel lg:sticky lg:top-0 lg:h-screen lg:w-64 lg:border-b-0 lg:border-r">
-                <div class="flex items-center justify-between px-4 py-4 lg:justify-start lg:gap-3">
-                    <a href="{{ route('console.dashboard') }}" class="flex items-center gap-3">
-                        <svg class="h-7 w-7 shrink-0 text-amber" viewBox="0 0 48 48" fill="none" aria-hidden="true">
-                            <path d="M24 4 L28 16 L44 20 L28 24 L24 44 L20 24 L4 20 L20 16 Z" stroke="currentColor" stroke-width="2" fill="none"/>
-                            <circle cx="24" cy="20" r="3" fill="currentColor"/>
-                        </svg>
-                        <span class="font-mono text-xs tracking-[0.2em] text-amber">MELFINA</span>
-                    </a>
+        @if (auth()->guest() || $bare)
+            <div class="mx-auto flex min-h-screen w-full max-w-3xl flex-col px-6 py-12">
+                <header class="mb-10 flex items-center gap-3 border-b border-border pb-6">
+                    <svg class="h-8 w-8 shrink-0 text-amber" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+                        <path d="M24 4 L28 16 L44 20 L28 24 L24 44 L20 24 L4 20 L20 16 Z" stroke="currentColor" stroke-width="2" fill="none"/>
+                        <circle cx="24" cy="20" r="3" fill="currentColor"/>
+                    </svg>
+                    <p class="font-mono text-xs tracking-[0.2em] text-amber">MELFINA</p>
                     @auth
-                        <form method="POST" action="{{ route('logout') }}" class="lg:hidden">
+                        <form method="POST" action="{{ route('logout') }}" class="ml-auto">
                             @csrf
                             <button type="submit" class="font-mono text-xs text-steel underline decoration-border underline-offset-4 hover:text-amber">
                                 logout
                             </button>
                         </form>
                     @endauth
-                </div>
-
-                <nav class="flex-1 overflow-x-auto px-3 pb-2 lg:overflow-y-auto lg:overflow-x-visible lg:pb-0">
-                    <p class="px-1 font-mono text-[10px] tracking-[0.2em] text-steel">AGENTS</p>
-                    <div class="mt-2 flex gap-1 lg:flex-col">
-                        @forelse ($agents as $entry)
-                            @php
-                                $current = $agent?->is($entry);
-                            @endphp
-                            <a href="{{ route('console.agents.show', $entry) }}"
-                                class="flex shrink-0 items-center justify-between gap-3 border px-3 py-1.5 font-mono text-xs {{ $current ? 'border-amber bg-void text-amber' : 'border-transparent text-steel hover:border-border hover:text-cream' }}"
-                                style="border-radius: var(--radius-console)">
-                                <span class="truncate">{{ $entry->name }}</span>
-                                <span class="flex items-center gap-2">
-                                    <span class="{{ $entry->isActive() ? 'text-amber' : 'text-danger' }}" title="{{ $entry->status }}">●</span>
-                                    <span class="text-[10px] {{ $current ? 'text-amber' : 'text-steel' }}">{{ $entry->files_count }}</span>
-                                </span>
-                            </a>
-                        @empty
-                            <p class="px-1 py-1.5 font-mono text-xs text-steel">No agents yet.</p>
-                        @endforelse
-                        <a href="{{ route('console.agents.create') }}"
-                            class="shrink-0 border border-dashed border-border px-3 py-1.5 font-mono text-xs text-steel hover:border-amber hover:text-amber"
-                            style="border-radius: var(--radius-console)">+ new agent</a>
-                    </div>
-                </nav>
-
-                <div class="border-t border-border px-3 py-3">
-                    <p class="px-1 font-mono text-[10px] tracking-[0.2em] text-steel">SECTIONS</p>
-                    <div class="mt-2 flex gap-1 lg:flex-col">
-                        <a href="{{ route('console.groups.index') }}"
-                            class="border px-3 py-1.5 font-mono text-xs {{ request()->routeIs('console.groups.*') ? 'border-amber bg-void text-amber' : 'border-transparent text-steel hover:border-border hover:text-cream' }}"
-                            style="border-radius: var(--radius-console)">groups</a>
-                        <a href="{{ route('console.agents.index') }}"
-                            class="border px-3 py-1.5 font-mono text-xs {{ request()->routeIs('console.agents.*') && ! request()->routeIs('console.agents.instructions.*') ? 'border-amber bg-void text-amber' : 'border-transparent text-steel hover:border-border hover:text-cream' }}"
-                            style="border-radius: var(--radius-console)">agents</a>
-                        <a href="{{ route('console.shared.index') }}"
-                            class="border px-3 py-1.5 font-mono text-xs {{ request()->routeIs('console.shared.*') ? 'border-amber bg-void text-amber' : 'border-transparent text-steel hover:border-border hover:text-cream' }}"
-                            style="border-radius: var(--radius-console)">shared</a>
-                        <a href="{{ route('console.knowledge.index') }}"
-                            class="border px-3 py-1.5 font-mono text-xs {{ request()->routeIs('console.knowledge.*') ? 'border-amber bg-void text-amber' : 'border-transparent text-steel hover:border-border hover:text-cream' }}"
-                            style="border-radius: var(--radius-console)">knowledge</a>
-                        <a href="{{ route('console.messages.index') }}"
-                            class="border px-3 py-1.5 font-mono text-xs {{ request()->routeIs('console.messages.*') ? 'border-amber bg-void text-amber' : 'border-transparent text-steel hover:border-border hover:text-cream' }}"
-                            style="border-radius: var(--radius-console)">{{ \App\Models\AgentMessage::messagesLabel() }}</a>
-                        <a href="{{ route('console.mcp.connect') }}"
-                            class="border px-3 py-1.5 font-mono text-xs {{ request()->routeIs('console.mcp.*') ? 'border-amber bg-void text-amber' : 'border-transparent text-steel hover:border-border hover:text-cream' }}"
-                            style="border-radius: var(--radius-console)">mcp</a>
-                        <a href="{{ route('console.clients.index') }}"
-                            class="border px-3 py-1.5 font-mono text-xs {{ request()->routeIs('console.clients.*') ? 'border-amber bg-void text-amber' : 'border-transparent text-steel hover:border-border hover:text-cream' }}"
-                            style="border-radius: var(--radius-console)">clients</a>
-                    </div>
-                    @auth
-                        <form method="POST" action="{{ route('logout') }}" class="mt-4 hidden lg:block">
-                            @csrf
-                            <button type="submit" class="px-1 font-mono text-xs text-steel underline decoration-border underline-offset-4 hover:text-amber">
-                                logout
-                            </button>
-                        </form>
-                    @endauth
-                </div>
-            </aside>
-
-            <div class="mx-auto flex w-full max-w-3xl flex-1 flex-col px-6 py-8 lg:py-12">
-                @if ($agent)
-                    @php
-                        $agentTabs = [
-                            ['label' => 'About', 'route' => route('console.agents.show', $agent), 'active' => request()->routeIs('console.agents.show') || request()->routeIs('console.agents.edit')],
-                            ['label' => 'Instructions', 'route' => route('console.agents.instructions.edit', $agent), 'active' => request()->routeIs('console.agents.instructions.*')],
-                            ['label' => 'Persona', 'route' => route('console.agents.persona.edit', $agent), 'active' => request()->routeIs('console.agents.persona.*')],
-                            ['label' => 'Files', 'route' => route('console.files.show', $agent), 'active' => request()->routeIs('console.files.*')],
-                            ['label' => 'Preview', 'route' => route('console.agents.preview', $agent), 'active' => request()->routeIs('console.agents.preview')],
-                            ['label' => 'Connect', 'route' => route('console.agents.connect', $agent), 'active' => request()->routeIs('console.agents.connect')],
-                        ];
-                    @endphp
-                    <nav class="mb-8 flex gap-1 border border-border bg-panel p-1" style="border-radius: var(--radius-console)">
-                        @foreach ($agentTabs as $tab)
-                            <a href="{{ $tab['route'] }}"
-                                class="px-3 py-1.5 font-mono text-xs tracking-[0.12em] {{ $tab['active'] ? 'border border-amber bg-void text-amber' : 'border border-transparent text-steel hover:text-cream' }}"
-                                style="border-radius: var(--radius-console)">
-                                {{ strtoupper($tab['label']) }}
-                            </a>
-                        @endforeach
-                    </nav>
-                @endif
-
+                </header>
                 {{ $slot }}
             </div>
-            @endif
-        </div>
+        @else
+            <div class="if-rail-layout console-shell">
+                <nav class="if-rail console-rail" aria-label="Primary areas">
+                    <a class="if-rail__logo console-rail__logo" href="{{ route('console.dashboard') }}" title="Melfina dashboard" aria-label="Melfina dashboard">
+                        <svg class="h-5 w-5" viewBox="0 0 48 48" fill="none" aria-hidden="true">
+                            <path d="M24 4 L28 16 L44 20 L28 24 L24 44 L20 24 L4 20 L20 16 Z" stroke="currentColor" stroke-width="2.5" fill="none"/>
+                            <circle cx="24" cy="20" r="3" fill="currentColor"/>
+                        </svg>
+                    </a>
+                    @foreach ($railItems() as $item)
+                        <a class="if-rail__button{{ $item['active'] ? ' is-active' : '' }}" href="{{ $item['href'] }}"
+                            title="{{ $item['label'] }}" aria-label="{{ $item['label'] }}"
+                            @if($item['active']) aria-current="page" @endif>
+                            <span aria-hidden="true">{{ $item['glyph'] }}</span>
+                        </a>
+                    @endforeach
+                    <span class="if-rail__spacer"></span>
+                    <form method="POST" action="{{ route('logout') }}">
+                        @csrf
+                        <button type="submit" class="if-rail__button console-rail__logout" title="Log out" aria-label="Log out">
+                            <span aria-hidden="true">⏻</span>
+                        </button>
+                    </form>
+                </nav>
+
+                <aside class="if-context-nav console-context" aria-label="{{ $areaTitle }} navigation">
+                    <div class="if-context-nav__head">
+                        <div class="min-w-0">
+                            <div class="if-context-nav__title">{{ $areaTitle }}</div>
+                            <div class="if-caption">{{ $areaSubtitle }}</div>
+                        </div>
+                        <button type="button" id="console-collapse-nav" class="if-button if-button--ghost if-button--icon if-button--sm" aria-label="Collapse navigation" title="Collapse navigation">⇤</button>
+                    </div>
+                    <div class="if-context-nav__scroll">
+                        @foreach ($sections as $section)
+                            <div class="if-context-nav__section">{{ $section['title'] }}</div>
+                            @foreach ($section['items'] as $item)
+                                <a class="if-context-nav__item{{ $item['active'] ? ' is-active' : '' }}" href="{{ $item['href'] }}"
+                                    @if($item['active']) aria-current="page" @endif>
+                                    <span class="console-nav-static__icon{{ $item['create'] ? ' is-create' : '' }}" aria-hidden="true">
+                                        <span>{{ $item['icon'] }}</span>
+                                        @if ($item['create'])
+                                            <span class="console-nav-static__plus">+</span>
+                                        @endif
+                                    </span>
+                                    <span>{{ $item['label'] }}</span>
+                                </a>
+                            @endforeach
+                        @endforeach
+
+                        @php
+                            $entityIcons = [
+                                \App\Support\ConsoleNavigation::TYPE_AGENT => '◈',
+                                \App\Support\ConsoleNavigation::TYPE_KNOWLEDGE => '✦',
+                                \App\Support\ConsoleNavigation::TYPE_SHARED => '▤',
+                                \App\Support\ConsoleNavigation::TYPE_GROUP => '◍',
+                            ];
+                        @endphp
+                        @foreach ($entitySections as $section)
+                            <div class="if-context-nav__section">{{ $section['title'] }}</div>
+                            @foreach ($section['items'] as $item)
+                                <x-console-nav-entity
+                                    :type="$item['type']"
+                                    :id="$item['id']"
+                                    :href="$item['href']"
+                                    :label="$item['label']"
+                                    :meta="$item['meta']"
+                                    :icon="$entityIcons[$item['type']] ?? '◇'"
+                                    :starred="$item['starred']"
+                                    :active="$item['active']" />
+                            @endforeach
+                        @endforeach
+                    </div>
+                    <div class="console-context__footer">
+                        <span class="console-context__user">{{ auth()->user()->email }}</span>
+                    </div>
+                </aside>
+
+                <main class="if-rail-content">
+                    <header class="if-rail-content__bar console-topbar">
+                        <div class="if-crumbs">
+                            <span>MELFINA</span>
+                            <span>/</span>
+                            @if ($area !== 'overview')
+                                <strong>{{ $areaTitle }}</strong>
+                                @if ($title && $title !== $areaTitle)
+                                    <span>/</span>
+                                    <strong>{{ $title }}</strong>
+                                @endif
+                            @else
+                                <strong>{{ $title ?: $areaTitle }}</strong>
+                            @endif
+                        </div>
+                        <div class="if-row">
+                            <button type="button" id="console-expand-nav" class="if-button if-button--sm" hidden>Show navigation</button>
+                            <span class="if-badge if-badge--running">{{ strtoupper($area) }}</span>
+                        </div>
+                    </header>
+
+                    <div class="console-content">
+                        @if ($agent)
+                            @php
+                                $agentTabs = [
+                                    ['label' => 'About', 'route' => route('console.agents.show', $agent), 'active' => request()->routeIs('console.agents.show') || request()->routeIs('console.agents.edit')],
+                                    ['label' => 'Instructions', 'route' => route('console.agents.instructions.edit', $agent), 'active' => request()->routeIs('console.agents.instructions.*')],
+                                    ['label' => 'Persona', 'route' => route('console.agents.persona.edit', $agent), 'active' => request()->routeIs('console.agents.persona.*')],
+                                    ['label' => 'Files', 'route' => route('console.files.show', $agent), 'active' => request()->routeIs('console.files.*')],
+                                    ['label' => 'Preview', 'route' => route('console.agents.preview', $agent), 'active' => request()->routeIs('console.agents.preview')],
+                                    ['label' => 'Connect', 'route' => route('console.agents.connect', $agent), 'active' => request()->routeIs('console.agents.connect')],
+                                ];
+                            @endphp
+                            <nav class="console-agent-tabs" aria-label="Agent sections">
+                                @foreach ($agentTabs as $tab)
+                                    <a href="{{ $tab['route'] }}"
+                                        class="{{ $tab['active'] ? 'is-active' : '' }}"
+                                        @if($tab['active']) aria-current="page" @endif>
+                                        {{ strtoupper($tab['label']) }}
+                                    </a>
+                                @endforeach
+                            </nav>
+                        @endif
+
+                        {{ $slot }}
+                    </div>
+                </main>
+            </div>
+        @endif
 
         @auth
             {{-- m-auto restores the UA's margin:auto dialog centering that
