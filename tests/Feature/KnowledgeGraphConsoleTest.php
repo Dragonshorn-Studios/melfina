@@ -90,7 +90,8 @@ it('keeps the markup the viewer reads in place', function () {
         'kg-fix-form', 'kg-confirm-form', 'kg-permanent-form',
         'kg-unpermanent-form', 'kg-retract-form',
         'kg-inspect-empty', 'kg-inspect-node', 'kg-inspect-link',
-        'kg-node-edit',
+        'kg-node-edit', 'kg-entity-list', 'kg-entity-count', 'kg-search-count',
+        'kg-zoom-in', 'kg-zoom-out', 'kg-fit',
     ] as $id) {
         $response->assertSee('id="'.$id.'"', false);
     }
@@ -147,6 +148,7 @@ it('sends the viewer writes in a shape php can parse', function () {
     $focus = $matches[0] ?? '';
 
     expect($focus)->toContain('this.loadData(nodeId)')
+        ->and($focus)->toContain('this.selectNode(laid)')
         ->and($focus)->not->toContain('if (!node) return;');
 });
 

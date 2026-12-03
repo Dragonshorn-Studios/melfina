@@ -46,6 +46,7 @@ const KnowledgeGraphSimple = {
         searchQuery: '',
         savedPositions: {},
         loadingForms: new Set(),
+        viewInitialized: false,
     },
 
     // Get CSRF token for AJAX requests
@@ -169,17 +170,13 @@ const KnowledgeGraphSimple = {
     },
 
     updateDimensions() {
-        if (this.elements.svg) {
-            const viewBox = this.elements.svg.viewBox?.baseVal;
-            if (viewBox && viewBox.width > 0 && viewBox.height > 0) {
-                this.config.width = viewBox.width;
-                this.config.height = viewBox.height;
-            } else {
-                // Fallback to client dimensions
-                this.config.width = this.elements.svg.clientWidth || 800;
-                this.config.height = this.elements.svg.clientHeight || 800;
-            }
+        if (!this.elements.svg) {
+            return;
         }
+
+        this.config.width = Math.max(320, this.elements.svg.clientWidth || 1200);
+        this.config.height = Math.max(320, this.elements.svg.clientHeight || 760);
+        this.elements.svg.setAttribute('viewBox', `0 0 ${this.config.width} ${this.config.height}`);
     },
 
     loadSavedPositions() {
@@ -225,8 +222,12 @@ const KnowledgeGraphSimple = {
         this.setupEvents();
         
         this.render();
+        this.renderEntityList();
         
-        await this.loadData();
+        await this.loadData(this.state.focusId);
+        if (this.state.focusId) {
+            this.centerOnNode(this.state.focusId);
+        }
         
     },
 
@@ -262,7 +263,7 @@ const KnowledgeGraphSimple = {
     async loadData(focusId = null) {
         try {
             const params = new URLSearchParams();
-            const focus = this.numericId(focusId) ?? this.numericId(this.state.focusId);
+            const focus = this.numericId(focusId);
             if (focus) {
                 params.set('focus', focus);
             }
@@ -287,6 +288,12 @@ const KnowledgeGraphSimple = {
 
                 this.updateURL();
                 this.render();
+                this.renderEntityList();
+
+                if (!this.state.viewInitialized) {
+                    this.fitGraph();
+                    this.state.viewInitialized = true;
+                }
 
                 if (this.state.selectedLinkId) {
                     const selectedLink = this.state.links.find(
@@ -314,6 +321,28 @@ const KnowledgeGraphSimple = {
             svg.removeChild(svg.firstChild);
         }
 
+        const defs = this.createElement('defs');
+        for (const [id, color] of [['kg-arrow-steel', '#8A9BB0'], ['kg-arrow-amber', '#E8A838'], ['kg-arrow-danger', '#C45C4A']]) {
+            const marker = this.createElement('marker');
+            for (const [key, value] of Object.entries({
+                id,
+                viewBox: '0 0 10 10',
+                refX: '9',
+                refY: '5',
+                markerWidth: '6',
+                markerHeight: '6',
+                orient: 'auto-start-reverse',
+            })) {
+                marker.setAttribute(key, value);
+            }
+            const arrow = this.createElement('path');
+            arrow.setAttribute('d', 'M 0 0 L 10 5 L 0 10 z');
+            arrow.setAttribute('fill', color);
+            marker.appendChild(arrow);
+            defs.appendChild(marker);
+        }
+        svg.appendChild(defs);
+
         this.elements.gridLayer = this.createElement('g');
         this.elements.compassLayer = this.createElement('g');
         this.elements.linkLayer = this.createElement('g');
@@ -334,17 +363,22 @@ const KnowledgeGraphSimple = {
     setupEvents() {
         const svg = this.elements.svg;
         
-        // Resize handler
-        window.addEventListener('resize', () => {
+        // Resize handler — the console rail can also change the stage width
+        // without resizing the window.
+        const resize = () => {
             this.updateDimensions();
             this.render();
-        });
+        };
+        window.addEventListener('resize', resize);
+        if ('ResizeObserver' in window) {
+            new ResizeObserver(resize).observe(this.elements.root);
+        }
         
         // Zoom with mouse wheel
         svg.addEventListener('wheel', (e) => this.handleWheel(e));
         
-        // Pan with mouse drag
-        svg.addEventListener('mousedown', (e) => this.handlePanStart(e));
+        // Pan and pinch on the canvas; node dragging keeps the mouse path below.
+        this.setupCanvasPointerControls();
         document.addEventListener('mousemove', (e) => this.handlePanMove(e));
         document.addEventListener('mouseup', () => this.handlePanEnd());
         
@@ -357,11 +391,14 @@ const KnowledgeGraphSimple = {
         // Search
         this.setupSearch();
         
-        // Refresh button
+        // Refresh and viewport controls
         const refreshBtn = document.getElementById('kg-refresh');
         if (refreshBtn) {
             refreshBtn.addEventListener('click', () => this.loadData());
         }
+        document.getElementById('kg-zoom-in')?.addEventListener('click', () => this.zoomIn());
+        document.getElementById('kg-zoom-out')?.addEventListener('click', () => this.zoomOut());
+        document.getElementById('kg-fit')?.addEventListener('click', () => this.fitGraph());
     },
 
     setupFormHandlers() {
@@ -407,7 +444,9 @@ const KnowledgeGraphSimple = {
         
         searchInput.addEventListener('input', async (e) => {
             clearTimeout(timeout);
-            this.state.searchQuery = e.target.value;
+            this.state.searchQuery = e.target.value.trim().toLowerCase();
+            this.syncEntityRows();
+            this.render();
             
             if (this.state.searchQuery.length < 2) {
                 this.updateSearchResults([]);
@@ -442,8 +481,78 @@ const KnowledgeGraphSimple = {
             if (option?.dataset.id) {
                 this.focusNode(option.dataset.id);
                 e.target.value = '';
+                this.state.searchQuery = '';
+                this.syncEntityRows();
+                this.render();
             }
         });
+
+        searchInput.addEventListener('keydown', (e) => {
+            if (e.key !== 'Enter') {
+                return;
+            }
+            e.preventDefault();
+            const first = [...document.querySelectorAll('.kg-entity-row')].find((row) => !row.hidden);
+            if (first) {
+                this.selectNodeById(first.dataset.entityId);
+            }
+        });
+    },
+
+    matchesQuery(node) {
+        if (!this.state.searchQuery) {
+            return true;
+        }
+        return `${node.name} ${node.type} ${node.summary ?? ''}`.toLowerCase().includes(this.state.searchQuery);
+    },
+
+    renderEntityList() {
+        const list = document.getElementById('kg-entity-list');
+        if (!list) return;
+
+        list.innerHTML = '';
+        for (const node of this.state.nodes) {
+            const row = document.createElement('button');
+            row.type = 'button';
+            row.className = 'kg-entity-row';
+            row.dataset.entityId = String(node.id);
+            row.dataset.search = `${node.name} ${node.type} ${node.summary ?? ''}`.toLowerCase();
+            row.addEventListener('click', () => this.selectNodeById(node.id));
+
+            const name = document.createElement('span');
+            name.className = 'kg-entity-row__name';
+            name.textContent = node.name;
+            const meta = document.createElement('span');
+            meta.className = 'kg-entity-row__meta';
+            meta.textContent = node.type;
+            row.append(name, meta);
+            list.appendChild(row);
+        }
+        this.syncEntityRows();
+    },
+
+    syncEntityRows() {
+        const rows = [...document.querySelectorAll('.kg-entity-row')];
+        let visible = 0;
+        for (const row of rows) {
+            const matches = !this.state.searchQuery || row.dataset.search.includes(this.state.searchQuery);
+            row.hidden = !matches;
+            row.classList.toggle('is-active', row.dataset.entityId === this.state.selectedNodeId);
+            if (matches) visible += 1;
+        }
+        const noun = rows.length === 1 ? 'entity' : 'entities';
+        const text = this.state.searchQuery ? `${visible} of ${rows.length} ${noun}` : `${rows.length} ${noun}`;
+        const searchCount = document.getElementById('kg-search-count');
+        const entityCount = document.getElementById('kg-entity-count');
+        if (searchCount) searchCount.textContent = text;
+        if (entityCount) entityCount.textContent = text;
+    },
+
+    selectNodeById(nodeId) {
+        const node = this.state.nodes.find((candidate) => String(candidate.id) === String(nodeId));
+        if (node) {
+            this.selectNode(node);
+        }
     },
 
     updateSearchResults(results) {
@@ -467,36 +576,144 @@ const KnowledgeGraphSimple = {
         resultsEl.classList.remove('hidden');
     },
 
+    svgPoint(event) {
+        const svg = this.elements.svg;
+        const ctm = svg.getScreenCTM();
+        if (!ctm) {
+            return { x: 0, y: 0 };
+        }
+        const point = svg.createSVGPoint();
+        point.x = event.clientX;
+        point.y = event.clientY;
+        return point.matrixTransform(ctm.inverse());
+    },
+
+    setupCanvasPointerControls() {
+        const svg = this.elements.svg;
+        const root = this.elements.root;
+        const pointers = new Map();
+        let panning = false;
+        let moved = false;
+        let panStart = null;
+        let startX = 0;
+        let startY = 0;
+        let pinch = null;
+
+        const interactiveTarget = (target) => target.closest('.kg-node, .kg-node-label, .kg-edge-hit, .kg-edge-label');
+        const distance = (a, b) => Math.max(1, Math.hypot(a.x - b.x, a.y - b.y));
+        const midpoint = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+        const pair = () => [...pointers.values()].slice(0, 2);
+        const beginPan = (point) => {
+            panning = true;
+            panStart = point;
+            startX = this.state.transform.x;
+            startY = this.state.transform.y;
+            root.classList.add('is-panning');
+        };
+        const beginPinch = () => {
+            const [a, b] = pair();
+            if (!a || !b) return;
+            const center = midpoint(a, b);
+            pinch = {
+                startDistance: distance(a, b),
+                startScale: this.state.transform.k,
+                worldX: (center.x - this.state.transform.x) / this.state.transform.k,
+                worldY: (center.y - this.state.transform.y) / this.state.transform.k,
+            };
+            panning = false;
+            moved = true;
+            root.classList.remove('is-panning');
+        };
+
+        svg.addEventListener('pointerdown', (event) => {
+            if (event.button !== 0 || interactiveTarget(event.target)) {
+                return;
+            }
+            const point = this.svgPoint(event);
+            pointers.set(event.pointerId, point);
+            svg.setPointerCapture(event.pointerId);
+            if (pointers.size === 1) {
+                moved = false;
+                beginPan(point);
+            } else if (pointers.size === 2) {
+                beginPinch();
+            }
+        });
+
+        svg.addEventListener('pointermove', (event) => {
+            if (pointers.has(event.pointerId)) {
+                pointers.set(event.pointerId, this.svgPoint(event));
+            }
+            if (pinch && pointers.size >= 2) {
+                const [a, b] = pair();
+                if (!a || !b) return;
+                const center = midpoint(a, b);
+                this.state.transform.k = this.clamp(
+                    pinch.startScale * (distance(a, b) / pinch.startDistance),
+                    0.05,
+                    2.6,
+                );
+                this.state.transform.x = center.x - pinch.worldX * this.state.transform.k;
+                this.state.transform.y = center.y - pinch.worldY * this.state.transform.k;
+                this.applyTransform();
+                return;
+            }
+            if (!panning || !panStart) {
+                return;
+            }
+            const point = this.svgPoint(event);
+            const dx = point.x - panStart.x;
+            const dy = point.y - panStart.y;
+            if (Math.abs(dx) + Math.abs(dy) > 3) {
+                moved = true;
+            }
+            this.state.transform.x = startX + dx;
+            this.state.transform.y = startY + dy;
+            this.applyTransform();
+        });
+
+        const endPointer = (event, cancelled = false) => {
+            const hadPinch = !!pinch;
+            const wasPanning = panning;
+            pointers.delete(event.pointerId);
+            if (svg.hasPointerCapture(event.pointerId)) {
+                svg.releasePointerCapture(event.pointerId);
+            }
+            if (pinch && pointers.size < 2) {
+                pinch = null;
+            }
+            if (pointers.size === 1) {
+                beginPan([...pointers.values()][0]);
+                moved = true;
+                return;
+            }
+            if (pointers.size > 1) {
+                beginPinch();
+                return;
+            }
+            panning = false;
+            root.classList.remove('is-panning');
+            if (!cancelled && wasPanning && !moved && !hadPinch && !interactiveTarget(event.target)) {
+                this.clearSelection();
+            }
+        };
+
+        svg.addEventListener('pointerup', (event) => endPointer(event));
+        svg.addEventListener('pointercancel', (event) => endPointer(event, true));
+    },
+
     handleWheel(e) {
         e.preventDefault();
-        
-        const delta = e.deltaY > 0 ? 0.9 : 1.1;
+
         const svg = this.elements.svg;
         const ctm = svg.getScreenCTM();
         if (!ctm) {
             return;
         }
-        const pt = svg.createSVGPoint();
-        pt.x = e.clientX;
-        pt.y = e.clientY;
-        const mousePos = pt.matrixTransform(ctm.inverse());
-        
-        // Zoom towards mouse position
-        this.state.transform.k *= delta;
-        this.state.transform.x = mousePos.x - (mousePos.x - this.state.transform.x) / (1 / delta);
-        this.state.transform.y = mousePos.y - (mousePos.y - this.state.transform.y) / (1 / delta);
-        
-        this.applyTransform();
-    },
-
-    handlePanStart(e) {
-        if (e.target !== this.elements.svg && !e.target.classList.contains('kg-svg')) {
-            return;
-        }
-        
-        this.state.isDragging = true;
-        this.state.dragStart = { x: e.clientX, y: e.clientY };
-        e.preventDefault();
+        const point = svg.createSVGPoint();
+        point.x = e.clientX;
+        point.y = e.clientY;
+        this.zoomAt(e.deltaY < 0 ? 1.16 : 1 / 1.16, point.matrixTransform(ctm.inverse()));
     },
 
     handlePanMove(e) {
@@ -546,6 +763,63 @@ const KnowledgeGraphSimple = {
         this.elements.linkLayer.setAttribute('transform', transform);
         this.elements.nodeLayer.setAttribute('transform', transform);
         this.elements.textLayer.setAttribute('transform', transform);
+        this.elements.root.classList.toggle('kg-is-zoomed-out', this.state.transform.k < 0.56);
+    },
+
+    clamp(value, min, max) {
+        return Math.max(min, Math.min(max, value));
+    },
+
+    graphBounds() {
+        const points = this.state.nodes.filter((node) => Number.isFinite(node.x) && Number.isFinite(node.y));
+        if (points.length === 0) {
+            return { minX: -100, minY: -100, maxX: 100, maxY: 100 };
+        }
+
+        return points.reduce((bounds, node) => ({
+            minX: Math.min(bounds.minX, node.x),
+            minY: Math.min(bounds.minY, node.y),
+            maxX: Math.max(bounds.maxX, node.x),
+            maxY: Math.max(bounds.maxY, node.y),
+        }), { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity });
+    },
+
+    fitGraph() {
+        const bounds = this.graphBounds();
+        const pad = 110;
+        const width = Math.max(1, bounds.maxX - bounds.minX + pad * 2);
+        const height = Math.max(1, bounds.maxY - bounds.minY + pad * 2);
+        const scale = this.clamp(Math.min(this.config.width / width, this.config.height / height), 0.05, 1.25);
+        const cx = (bounds.minX + bounds.maxX) / 2;
+        const cy = (bounds.minY + bounds.maxY) / 2;
+
+        this.state.transform.k = scale;
+        this.state.transform.x = this.config.width / 2 - cx * scale;
+        this.state.transform.y = this.config.height / 2 - cy * scale;
+        this.applyTransform();
+    },
+
+    zoomAt(factor, point = null) {
+        const anchor = point ?? { x: this.config.width / 2, y: this.config.height / 2 };
+        const worldX = (anchor.x - this.state.transform.x) / this.state.transform.k;
+        const worldY = (anchor.y - this.state.transform.y) / this.state.transform.k;
+
+        this.state.transform.k = this.clamp(this.state.transform.k * factor, 0.05, 2.6);
+        this.state.transform.x = anchor.x - worldX * this.state.transform.k;
+        this.state.transform.y = anchor.y - worldY * this.state.transform.k;
+        this.applyTransform();
+    },
+
+    centerOnNode(nodeId) {
+        const node = this.state.nodes.find((candidate) => String(candidate.id) === String(nodeId));
+        if (!node || !Number.isFinite(node.x) || !Number.isFinite(node.y)) {
+            return;
+        }
+
+        this.state.transform.k = Math.max(this.state.transform.k, 0.92);
+        this.state.transform.x = this.config.width / 2 - node.x * this.state.transform.k;
+        this.state.transform.y = this.config.height / 2 - node.y * this.state.transform.k;
+        this.applyTransform();
     },
 
     handleKeyDown(event) {
@@ -583,19 +857,15 @@ const KnowledgeGraphSimple = {
     },
 
     zoomIn() {
-        this.state.transform.k *= 1.2;
-        this.applyTransform();
+        this.zoomAt(1.2);
     },
 
     zoomOut() {
-        this.state.transform.k /= 1.2;
-        this.state.transform.k = Math.max(0.1, this.state.transform.k);
-        this.applyTransform();
+        this.zoomAt(1 / 1.2);
     },
 
     resetZoom() {
-        this.state.transform = { x: 0, y: 0, k: 1 };
-        this.applyTransform();
+        this.fitGraph();
     },
 
     focusSelected() {
@@ -614,26 +884,21 @@ const KnowledgeGraphSimple = {
         this.updateURL();
 
         if (node) {
-            this.showNode(node);
+            this.selectNode(node);
+            return;
         }
 
-        // Reload data focused on this node, then centre on where it landed.
-        // Centring before the layout would use stale (or missing) coordinates
-        // and poison the view transform with NaN. An id the canvas has not
-        // seen - a freshly created entry, or a search result outside the
-        // loaded snapshot - is still worth focusing: the reload is what
-        // brings it into view.
+        // Reload data focused on an id the canvas has not seen. Only the
+        // reload gives freshly created or off-snapshot entities laid-out
+        // coordinates; selecting earlier would use stale or missing x/y
+        // values and poison the view transform with NaN.
         this.loadData(nodeId).then(() => {
             const laid = this.state.nodes.find(n => String(n.id) === String(nodeId));
             if (!laid || !Number.isFinite(laid.x) || !Number.isFinite(laid.y)) {
                 return;
             }
 
-            this.state.transform.x = (this.config.width / 2) - laid.x;
-            this.state.transform.y = (this.config.height / 2) - laid.y;
-            this.state.transform.k = 1;
-
-            this.applyTransform();
+            this.selectNode(laid);
         });
     },
 
@@ -664,6 +929,7 @@ const KnowledgeGraphSimple = {
         this.updateURL();
         this.render();
         this.showEmpty();
+        this.syncEntityRows();
     },
 
     selectNode(node) {
@@ -674,6 +940,8 @@ const KnowledgeGraphSimple = {
         this.updateURL();
         this.showNode(node);
         this.render();
+        this.syncEntityRows();
+        this.centerOnNode(node.id);
     },
 
     selectLink(link) {
@@ -683,6 +951,7 @@ const KnowledgeGraphSimple = {
         this.updateURL();
         this.showLink(link);
         this.render();
+        this.syncEntityRows();
     },
 
     // The inspector holds three panels; exactly one of them is visible.
@@ -724,6 +993,28 @@ const KnowledgeGraphSimple = {
                     : '#';
             }
             if (newFromEl) newFromEl.value = node.name;
+
+            const related = this.state.links.filter((link) => String(link.from) === String(node.id) || String(link.to) === String(node.id));
+            const degreeEl = nodeEl.querySelector('#kg-node-degree');
+            const neighborsEl = nodeEl.querySelector('#kg-node-neighbors');
+            if (degreeEl) {
+                degreeEl.textContent = `${related.length} LINK${related.length === 1 ? '' : 'S'}`;
+            }
+            if (neighborsEl) {
+                neighborsEl.innerHTML = '';
+                for (const link of related.slice(0, 8)) {
+                    const outgoing = String(link.from) === String(node.id);
+                    const other = this.state.nodes.find((candidate) => String(candidate.id) === String(outgoing ? link.to : link.from));
+                    const item = document.createElement('li');
+                    item.textContent = `${outgoing ? `—${link.predicate}→` : `←${link.predicate}—`} ${other?.name ?? 'missing entity'}`;
+                    neighborsEl.appendChild(item);
+                }
+                if (related.length > 8) {
+                    const item = document.createElement('li');
+                    item.textContent = `… ${related.length - 8} more`;
+                    neighborsEl.appendChild(item);
+                }
+            }
         }
     },
 
@@ -798,33 +1089,40 @@ const KnowledgeGraphSimple = {
         layer.innerHTML = '';
 
         const gridSize = 50;
-        const halfWidth = this.config.width / 2;
-        const halfHeight = this.config.height / 2;
+        const width = this.config.width;
+        const height = this.config.height;
 
-        for (let x = -halfWidth; x <= halfWidth; x += gridSize) {
-            layer.appendChild(this.createLine(x, -halfHeight, x, halfHeight, this.config.colors.grid, 0.5, 0.3));
+        for (let x = 0; x <= width; x += gridSize) {
+            layer.appendChild(this.createLine(x, 0, x, height, this.config.colors.grid, 0.5, 0.3));
         }
 
-        for (let y = -halfHeight; y <= halfHeight; y += gridSize) {
-            layer.appendChild(this.createLine(-halfWidth, y, halfWidth, y, this.config.colors.grid, 0.5, 0.3));
+        for (let y = 0; y <= height; y += gridSize) {
+            layer.appendChild(this.createLine(0, y, width, y, this.config.colors.grid, 0.5, 0.3));
         }
     },
 
     renderCompass() {
-        const layer = this.elements.compassLayer;
-        layer.innerHTML = '';
-        
-        const cx = this.config.width / 2;
-        const cy = this.config.height / 2;
-        const size = this.config.width;
-        
-        // Crosshairs
-        layer.appendChild(this.createLine(cx, 36, cx, size - 36, this.config.colors.compass, 0.5, 0.22));
-        layer.appendChild(this.createLine(48, cy, size - 48, cy, this.config.colors.compass, 0.5, 0.22));
-        
-        // Rings
-        layer.appendChild(this.createCircle(cx, cy, 220, 'none', this.config.colors.grid, 0.75, 1));
-        layer.appendChild(this.createCircle(cx, cy, 330, 'none', this.config.colors.grid, 0.5, 1, '2 6'));
+        this.elements.compassLayer.innerHTML = '';
+    },
+
+    edgeEndpoints(fromNode, toNode) {
+        const dx = toNode.x - fromNode.x;
+        const dy = toNode.y - fromNode.y;
+        const length = Math.max(1, Math.hypot(dx, dy));
+        const ux = dx / length;
+        const uy = dy / length;
+        const fromRadius = String(fromNode.id) === this.state.focusId ? this.config.focusedNodeRadius : this.config.nodeRadius;
+        const toRadius = String(toNode.id) === this.state.focusId ? this.config.focusedNodeRadius : this.config.nodeRadius;
+
+        return {
+            x1: fromNode.x + ux * (fromRadius + 4),
+            y1: fromNode.y + uy * (fromRadius + 4),
+            x2: toNode.x - ux * (toRadius + 8),
+            y2: toNode.y - uy * (toRadius + 8),
+            dx,
+            dy,
+            length,
+        };
     },
 
     renderLinks() {
@@ -835,22 +1133,24 @@ const KnowledgeGraphSimple = {
             const fromNode = this.state.nodes.find(n => String(n.id) === String(link.from));
             const toNode = this.state.nodes.find(n => String(n.id) === String(link.to));
             
-            if (!fromNode || !toNode) continue;
+            if (!fromNode || !toNode || !Number.isFinite(fromNode.x) || !Number.isFinite(toNode.x)) continue;
             
             const isSelected = String(link.id) === this.state.selectedLinkId;
-
+            const dimmed = this.state.searchQuery && !this.matchesQuery(fromNode) && !this.matchesQuery(toNode);
             const stroke = this.getLinkStroke(link, isSelected);
+            const endpoints = this.edgeEndpoints(fromNode, toNode);
+            const marker = link.disputed ? 'url(#kg-arrow-danger)' : link.permanent ? 'url(#kg-arrow-amber)' : 'url(#kg-arrow-steel)';
 
             const hitLine = this.createLine(
-                fromNode.x, fromNode.y,
-                toNode.x, toNode.y,
+                endpoints.x1, endpoints.y1,
+                endpoints.x2, endpoints.y2,
                 'transparent',
                 18,
                 1,
                 'kg-edge-hit'
             );
             hitLine.setAttribute('data-link-id', String(link.id));
-            hitLine.style.cursor = 'pointer';
+            hitLine.setAttribute('vector-effect', 'non-scaling-stroke');
             hitLine.addEventListener('click', (e) => {
                 e.stopPropagation();
                 this.selectLink(link);
@@ -858,30 +1158,30 @@ const KnowledgeGraphSimple = {
             layer.appendChild(hitLine);
             
             const line = this.createLine(
-                fromNode.x, fromNode.y,
-                toNode.x, toNode.y,
+                endpoints.x1, endpoints.y1,
+                endpoints.x2, endpoints.y2,
                 stroke.color,
                 isSelected ? this.config.focusedLinkWidth : stroke.width,
                 1,
-                'kg-edge'
+                `kg-edge${isSelected ? ' is-selected' : ''}${dimmed ? ' is-dim' : ''}`
             );
             line.setAttribute('data-link-id', String(link.id));
             line.setAttribute('pointer-events', 'none');
+            line.setAttribute('marker-end', marker);
             if (stroke.dash) {
                 line.setAttribute('stroke-dasharray', stroke.dash);
             }
             layer.appendChild(line);
             
-            const mx = (fromNode.x + toNode.x) / 2;
-            const my = (fromNode.y + toNode.y) / 2;
-            const label = this.createText(mx, my - 8, link.predicate, {
+            const mx = (endpoints.x1 + endpoints.x2) / 2 + (-endpoints.dy / endpoints.length) * 16;
+            const my = (endpoints.y1 + endpoints.y2) / 2 + (endpoints.dx / endpoints.length) * 16;
+            const label = this.createText(mx, my, link.predicate, {
                 'font-size': this.config.font.label,
                 'font-family': this.config.font.family,
                 'text-anchor': 'middle',
                 'fill': link.permanent ? this.config.colors.permanentLink : this.config.colors.textSecondary,
             });
-            label.setAttribute('class', 'kg-edge-label');
-            label.style.cursor = 'pointer';
+            label.setAttribute('class', `kg-edge-label${dimmed ? ' is-dim' : ''}`);
             label.addEventListener('click', (e) => {
                 e.stopPropagation();
                 this.selectLink(link);
@@ -923,10 +1223,14 @@ const KnowledgeGraphSimple = {
             const isFocused = String(node.id) === this.state.focusId;
             const isSelected = String(node.id) === this.state.selectedNodeId;
             const isHovered = String(node.id) === this.state.hoveredNode;
+            const dimmed = this.state.searchQuery && !this.matchesQuery(node);
             
             const g = this.createElement('g');
-            g.setAttribute('class', 'kg-node');
+            g.setAttribute('class', `kg-node${dimmed ? ' is-dim' : ''}${this.state.searchQuery && !dimmed ? ' is-match' : ''}`);
             g.setAttribute('data-node-id', String(node.id));
+            g.setAttribute('tabindex', '0');
+            g.setAttribute('role', 'button');
+            g.setAttribute('aria-label', `Inspect ${node.name}`);
             g.style.cursor = 'pointer';
             
             const outerRadius = isHovered ? 20 : 16;
@@ -939,11 +1243,21 @@ const KnowledgeGraphSimple = {
             const fillColor = isFocused ? this.config.colors.focusedNode : this.config.colors.nodeFill;
             
             const circle = this.createCircle(node.x, node.y, radius, fillColor, strokeColor, strokeWidth);
+            circle.setAttribute('class', 'kg-node-dot');
             g.appendChild(circle);
             
             g.addEventListener('click', (e) => {
                 e.stopPropagation();
                 this.selectNode(node);
+            });
+
+            g.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    this.selectNode(node);
+                    this.elements.svg.querySelector(`[data-node-id="${CSS.escape(String(node.id))}"]`)?.focus({ preventScroll: true });
+                }
             });
             
             g.addEventListener('mouseenter', () => {
@@ -1042,7 +1356,12 @@ const KnowledgeGraphSimple = {
                 'text-anchor': 'middle',
                 'fill': isHovered ? this.config.colors.text : this.config.colors.textSecondary,
             });
-            name.setAttribute('class', 'kg-node-label');
+            name.setAttribute('class', `kg-node-label${this.state.searchQuery && !this.matchesQuery(node) ? ' is-dim' : ''}`);
+            name.style.cursor = 'pointer';
+            name.addEventListener('click', (event) => {
+                event.stopPropagation();
+                this.selectNode(node);
+            });
 
             layer.appendChild(name);
         }
@@ -1092,141 +1411,105 @@ const KnowledgeGraphSimple = {
         const links = this.state.links;
         const center = { x: this.config.width / 2, y: this.config.height / 2 };
 
-        // If no nodes, nothing to layout
         if (nodes.length === 0) return;
 
-        // Restore saved positions; only the nodes without one are laid out.
-        // A node left without coordinates would render at NaN and vanish.
         const savedPositions = this.state.savedPositions || {};
+        const fixed = new Set();
         const unplaced = [];
 
-        for (const node of nodes) {
+        nodes.forEach((node, index) => {
             const saved = savedPositions[node.id];
             if (saved && Number.isFinite(saved.x) && Number.isFinite(saved.y)) {
                 node.x = saved.x;
                 node.y = saved.y;
+                fixed.add(String(node.id));
             } else {
+                const jitter = (this.hashNumber(node.id) % 100) / 1000;
+                const angle = index * 2.399963229728653 + jitter;
+                const radius = Math.min(220, 42 * Math.sqrt(index + 1));
+                node.x = center.x + Math.cos(angle) * radius;
+                node.y = center.y + Math.sin(angle) * radius;
                 unplaced.push(node);
             }
-        }
+            node.vx = 0;
+            node.vy = 0;
+        });
 
         if (unplaced.length === 0) return;
 
-        // If we have a focused node, use hop-based layout
-        if (this.state.focusId) {
-            this.layoutByHops(this.state.focusId, unplaced, nodes, links, center);
-        } else {
-            // No focus - use spiral layout for all nodes
-            this.layoutSpiral(unplaced, center);
-        }
-    },
+        const indexById = Object.fromEntries(nodes.map((node, index) => [String(node.id), index]));
+        const edgePairs = links
+            .map((link) => ({
+                a: indexById[String(link.from)],
+                b: indexById[String(link.to)],
+                confidence: link.confidence ?? 0,
+                permanent: !!link.permanent,
+            }))
+            .filter((link) => link.a !== undefined && link.b !== undefined);
+        const iterations = nodes.length > 120 ? 150 : 220;
+        const repulsionStrength = 45 * Math.sqrt(Math.max(1, nodes.length) / 2);
 
-    // Layout nodes in concentric circles based on hop distance from focus
-    layoutByHops(focusId, nodesToPlace, allNodes, links, center) {
-        // Calculate hop distances from focus
-        const hopDistances = this.calculateHopDistances(focusId, allNodes, links);
-
-        // Group nodes by hop distance
-        const nodesByHop = {};
-        nodesToPlace.forEach(node => {
-            const hop = hopDistances[node.id] ?? 0;
-            if (!nodesByHop[hop]) {
-                nodesByHop[hop] = [];
+        for (let step = 0; step < iterations; step++) {
+            for (let i = 0; i < nodes.length; i++) {
+                for (let j = i + 1; j < nodes.length; j++) {
+                    const a = nodes[i];
+                    const b = nodes[j];
+                    let dx = a.x - b.x;
+                    let dy = a.y - b.y;
+                    let distSq = dx * dx + dy * dy;
+                    if (distSq < 0.01) {
+                        dx = ((this.hashNumber(a.id) % 17) - 8) / 10;
+                        dy = ((this.hashNumber(b.id) % 17) - 8) / 10;
+                        distSq = dx * dx + dy * dy + 0.01;
+                    }
+                    const force = repulsionStrength / distSq;
+                    const fx = dx * force;
+                    const fy = dy * force;
+                    a.vx += fx;
+                    a.vy += fy;
+                    b.vx -= fx;
+                    b.vy -= fy;
+                }
             }
-            nodesByHop[hop].push(node);
-        });
 
-        // Sort hop distances
-        const hopLevels = Object.keys(nodesByHop).map(Number).sort((a, b) => a - b);
-
-        // Position nodes in concentric circles by hop level
-        hopLevels.forEach(hop => {
-            const hopNodes = nodesByHop[hop];
-            // Hop 0 is the focus itself: dead centre. The outer rings grow
-            // with distance but stay inside the stage, so a node that is far
-            // away (or unconnected) is still visible.
-            const radius = hop === 0 ? 0 : Math.min(150 + (hop * 120), 360);
-            const nodeCount = hopNodes.length;
-            const ringOffset = (-Math.PI / 2) + (hop * 0.25);
-
-            hopNodes.forEach((node, index) => {
-                // Deterministic spread — a random offset would reshuffle the
-                // constellation on every reload.
-                const angle = ringOffset + ((index / Math.max(nodeCount, 1)) * Math.PI * 2);
-
-                node.x = center.x + Math.cos(angle) * radius;
-                node.y = center.y + Math.sin(angle) * radius;
-            });
-        });
-    },
-
-    // Layout nodes in a spiral pattern (for unfocused view)
-    layoutSpiral(nodes, center) {
-        const nodeCount = nodes.length;
-        const maxRadius = Math.min(this.config.width, this.config.height) * 0.45;
-        const minRadius = 100;
-        
-        nodes.forEach((node, index) => {
-            const fraction = index / Math.max(nodeCount - 1, 1);
-            const radius = minRadius + (maxRadius - minRadius) * fraction;
-            const angle = index * 0.349; // ~20 degrees per node in radians
-            
-            node.x = center.x + Math.cos(angle) * radius;
-            node.y = center.y + Math.sin(angle) * radius;
-        });
-    },
-
-    // Calculate hop distance from focus node for each node using BFS
-    calculateHopDistances(focusId, nodes, links) {
-        const distances = {};
-        
-        if (!focusId) {
-            nodes.forEach(node => {
-                distances[node.id] = 0;
-            });
-            return distances;
-        }
-        
-        // Breadth-first walk from the focus: every node's hop distance.
-        const queue = [];
-        const visited = new Set();
-        
-        queue.push({ id: focusId, distance: 0 });
-        visited.add(focusId);
-        distances[focusId] = 0;
-        
-        while (queue.length > 0) {
-            const current = queue.shift();
-            const currentId = current.id;
-            const currentDist = current.distance;
-            
-            const neighbors = new Set();
-            links.forEach(link => {
-                if (String(link.from) === currentId) {
-                    neighbors.add(String(link.to));
-                }
-                if (String(link.to) === currentId) {
-                    neighbors.add(String(link.from));
-                }
-            });
-            
-            neighbors.forEach(id => {
-                if (!visited.has(id)) {
-                    visited.add(id);
-                    distances[id] = currentDist + 1;
-                    queue.push({ id, distance: currentDist + 1 });
-                }
-            });
-        }
-        
-        // Mark unreachable nodes with a large distance
-        nodes.forEach(node => {
-            if (!distances.hasOwnProperty(node.id)) {
-                distances[node.id] = 10; // Far away
+            for (const edge of edgePairs) {
+                const a = nodes[edge.a];
+                const b = nodes[edge.b];
+                const dx = b.x - a.x;
+                const dy = b.y - a.y;
+                const dist = Math.max(1, Math.sqrt(dx * dx + dy * dy));
+                const desired = edge.permanent ? 118 : 138 + Math.max(0, 700 - edge.confidence) / 35;
+                const spring = (dist - desired) * 0.012;
+                const fx = (dx / dist) * spring;
+                const fy = (dy / dist) * spring;
+                a.vx += fx;
+                a.vy += fy;
+                b.vx -= fx;
+                b.vy -= fy;
             }
-        });
-        
-        return distances;
+
+            for (const node of nodes) {
+                node.vx += (center.x - node.x) * 0.006;
+                node.vy += (center.y - node.y) * 0.006;
+                node.vx *= 0.78;
+                node.vy *= 0.78;
+                const speed = Math.sqrt(node.vx * node.vx + node.vy * node.vy);
+                const ratio = speed > 16 ? 16 / speed : 1;
+                if (!fixed.has(String(node.id))) {
+                    node.x += node.vx * ratio;
+                    node.y += node.vy * ratio;
+                }
+            }
+        }
+    },
+
+    hashNumber(value) {
+        let hash = 2166136261;
+        for (const char of String(value)) {
+            hash ^= char.charCodeAt(0);
+            hash = Math.imul(hash, 16777619);
+        }
+        return hash >>> 0;
     },
 
     // Form handlers
@@ -1269,15 +1552,31 @@ const KnowledgeGraphSimple = {
             failure: 'Failed to create link.',
             onSuccess: (data) => {
                 if (data.link) {
-                    // Add new link to state
                     const link = this.toLink(data.link);
-                    this.state.links.push(link);
+                    const existingIndex = this.state.links.findIndex(
+                        (candidate) => String(candidate.id) === String(link.id),
+                    );
+                    if (existingIndex === -1) {
+                        this.state.links.push(link);
+                    } else {
+                        this.state.links[existingIndex] = link;
+                    }
 
-                    // Focus on from node
-                    this.focusNode(link.from);
+                    const endpointsLoaded = [link.from, link.to].every(
+                        (id) => this.state.nodes.some((node) => String(node.id) === String(id)),
+                    );
 
-                    // Select the new link
-                    this.selectLink(link);
+                    if (!endpointsLoaded) {
+                        this.loadData(link.from).then(() => {
+                            const reloaded = this.state.links.find(
+                                (candidate) => String(candidate.id) === String(link.id),
+                            );
+                            this.centerOnNode(link.from);
+                            this.selectLink(reloaded ?? link);
+                        });
+                    } else {
+                        this.selectLink(link);
+                    }
 
                     this.showStatus(data.message || 'Link created.', 'success');
                 }
@@ -1419,6 +1718,7 @@ const KnowledgeGraphSimple = {
                     String(l.from) !== id && String(l.to) !== id
                 );
 
+                this.renderEntityList();
                 this.clearSelection();
 
                 this.showStatus(data.message || 'Node deleted.', 'success');

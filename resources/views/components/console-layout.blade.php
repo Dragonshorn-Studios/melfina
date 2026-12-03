@@ -128,7 +128,7 @@
                         </div>
                     </header>
 
-                    <div class="console-content">
+                    <div class="console-content{{ $wide ? ' console-content--wide' : '' }}">
                         @if ($agent)
                             @php
                                 $agentTabs = [
