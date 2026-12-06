@@ -3,6 +3,7 @@
 namespace App\Mcp\Tools;
 
 use App\Mcp\Concerns\ResolvesAgent;
+use App\Mcp\MemoryContract;
 use App\Models\SharedFile;
 use App\Models\SharedSpace;
 use App\Support\FileMime;
@@ -17,7 +18,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tool;
 
 #[Name('write_shared')]
-#[Description('Write a file into a shared space you have a write grant on (overwrites existing content). Pass `content` for text; pass `content_base64` (+ optional `mime`) for binary — UTF-8 text stays a text file either way. For large binaries prefer PUT /api/shared/{space}/files/{path}, which takes raw bytes without base64.')]
+#[Description(MemoryContract::WRITE_SHARED)]
 class WriteShared extends Tool
 {
     use ResolvesAgent;

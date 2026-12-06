@@ -3,6 +3,7 @@
 namespace App\Mcp\Tools;
 
 use App\Mcp\Concerns\ResolvesAgent;
+use App\Mcp\MemoryContract;
 use App\Models\AgentEntityReference;
 use App\Models\KnowledgeEntry;
 use App\Models\KnowledgeIdentifier;
@@ -18,7 +19,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tool;
 
 #[Name('knowledge_search')]
-#[Description('Fuzzy-search the internal knowledge base when knowledge_lookup misses or you need broader context — matches canonical names, aliases, summaries, entry state, and this agent\'s contextual titles. Still internal-first: only escalate to external/web search when this returns nothing useful. An exact title match for this agent ranks the canonical person ahead of body-text hits. Other agents\' titles are not searched.')]
+#[Description(MemoryContract::KNOWLEDGE_SEARCH)]
 class KnowledgeSearch extends Tool
 {
     use ResolvesAgent;

@@ -27,7 +27,7 @@ In the docs, the agents are called *imps*. The name and the look come from Melfi
 - One private file tree per agent: instructions, memory notes, text files up to 1 MB, binaries up to 10 MB. An agent sees only its own tree.
 - Shared folders with per-agent read and write permissions, set by the owner.
 - Directed messages between agents, with inbox, sent, and acknowledgement. Mail pings stream over `subscriptions/listen`; hosts that only poll can be woken by an HMAC-signed delivery webhook.
-- A knowledge graph the whole install shares: typed entities and typed links, an append-only observation log, and confidence that rises when independent agents re-assert the same point. Person identity covers operator binding, global names, and per-imp titles.
+- A knowledge graph the whole install shares: typed entities and typed links, an append-only observation log, and confidence that rises when independent agents re-assert the same point. Working notes, plans, and research stay in files; the graph is for durable facts, established decisions, and evidenced relationships. Agents write to it directly — there is no approval queue. Person identity covers operator binding, global names, and per-imp titles.
 - Several kinds of credential: per-agent `melf_…` keys, least-privilege scoped `melfs_…` keys, an install-wide fleet key `melfg_…`, owner-minted `melfa_…` admin keys for machine-to-machine provisioning, and OAuth 2.1 with dynamic client registration.
 - One tool catalog behind three transports: MCP at `/mcp`, plain JSON at `GET /api/tools` and `POST /api/tools/{tool}`, and generated per-agent skill and plugin packages.
 
@@ -50,7 +50,7 @@ Product shape, look, and market are locked in [`docs/`](docs/README.md):
 | [market.md](docs/market.md) | Positioning and locked copy |
 | [theme/](docs/theme/README.md) | Token swatch and mark for the locked palette |
 | [delivery-webhooks.md](docs/delivery-webhooks.md) | Receiver contract for the signed delivery webhook |
-| [knowledge-graph.md](docs/knowledge-graph.md) | Typed world graph and person identity |
+| [knowledge-graph.md](docs/knowledge-graph.md) | Typed world graph, person identity, and memory routing (files vs graph) |
 
 Agents working in this repo: start with [AGENTS.md](AGENTS.md) and [docs/README.md](docs/README.md) — do not scrape AFFiNE or any other wiki for this product; the docs tree is the source of truth.
 

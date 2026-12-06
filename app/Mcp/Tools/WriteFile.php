@@ -3,6 +3,7 @@
 namespace App\Mcp\Tools;
 
 use App\Mcp\Concerns\ResolvesAgent;
+use App\Mcp\MemoryContract;
 use App\Models\Agent;
 use App\Models\VfsFile;
 use App\Support\FileMime;
@@ -17,7 +18,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tool;
 
 #[Name('write_file')]
-#[Description('Write a file to your private file tree (overwrites existing content). Pass `content` for text; pass `content_base64` (+ optional `mime`) for binary — UTF-8 text stays a text file either way. For large binaries prefer PUT /api/files/{path}, which takes raw bytes without base64.')]
+#[Description(MemoryContract::WRITE_FILE)]
 class WriteFile extends Tool
 {
     use ResolvesAgent;

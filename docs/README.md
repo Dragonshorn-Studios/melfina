@@ -48,6 +48,6 @@ Owner auth, agent CRUD, VFS, MCP, Shared ACL, and that chrome are implemented â€
 | [market.md](market.md) | Positioning, locked Liter copy, discovery |
 | [theme/](theme/README.md) | Token swatch for the locked palette |
 | [delivery-webhooks.md](delivery-webhooks.md) | Receiver contract for the signed delivery webhook |
-| [knowledge-graph.md](knowledge-graph.md) | Typed world graph (entities, links, observations, confidence) and person identity (operator binding, global names, per-imp titles). |
+| [knowledge-graph.md](knowledge-graph.md) | Typed world graph (entities, links, observations, confidence), person identity, and memory routing (files vs graph). |
 
 Product name **Imp** stays as-is. **ImpPost** is retired as a product boundary â€” it survives only as an optional label for the owner messages screen.
