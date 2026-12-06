@@ -134,7 +134,7 @@ class KnowledgeConnect extends Tool
             'op' => $schema->string()->enum(['assert', 'retract'])->description('assert (default) strengthens the link; retract records a disagreement. Permanent links reject agent retracts.'),
             'note' => $schema->string()->description('One-line why this connection exists.'),
             'data' => $schema->object()->description('Structured event payload for this assertion (version, host, ticket id, …).'),
-            'source' => $schema->string()->description('Provenance — doc, ticket, chat, deploy log. Record the evidence for this assertion.'),
+            'source' => $schema->string()->description('Provenance — doc, ticket, chat, deploy log. Record the evidence for this assertion. Skip the write if this source is already recorded on the link.'),
             'occurred_at' => $schema->string()->description('When the real-world event happened (ISO-8601). Distinct from when you recorded it.'),
             'event' => $schema->string()->description('If set, also upsert a named event entity and involve both ends. Only for an actually named happening, not a working plan.'),
             'create_missing' => $schema->boolean()->description('Create stub concept entities for unknown names. Default false so typos do not spawn nodes. Do not create speculative stubs.'),

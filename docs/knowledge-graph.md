@@ -53,7 +53,7 @@ Private files are the default for an agent's own working notes, plans, checklist
 
 A recommendation is not a decision; a proposed plan is not evidence that something happened. An agent may extract a concise, independently supported durable fact from research, or record an actually confirmed decision — keep the supporting analysis in files and cite provenance.
 
-Before a graph write: look up or search existing entities, reuse canonical names and aliases, update existing entries, and pass `expected_version` when updating an entry already read. Record meaningful provenance; distinguish observed facts from uncertainty; never mark an entry verified without verification. Typed relationships need evidence — co-occurrence in a discussion is not a relationship, and repeated assertions from the same source are not independent corroboration. Do not create speculative stub entities. Prefer concise entity state over transcript dumps, entire reports, temporary task status, or duplicate knowledge.
+Before a graph write: look up or search existing entities, reuse canonical names and aliases, update existing entries, and pass `expected_version` when updating an entry already read. Record meaningful provenance; distinguish observed facts from uncertainty; never mark an entry verified without verification. Typed relationships need evidence — co-occurrence in a discussion is not a relationship. Link confidence is a score based on recorded assertions by author; scoring does not compare `source`. Before `knowledge_connect`, look up the link and skip reasserting it from evidence already recorded on that edge. Do not create speculative stub entities. Prefer concise entity state over transcript dumps, entire reports, temporary task status, or duplicate knowledge.
 
 ## Model
 
@@ -160,7 +160,7 @@ Agents pick from this list. Do not accept free-text predicates in v1 (that is ho
 
 ## Confidence
 
-Agents never pass a confidence number. Melfina derives it from observations. Integer 0–1000, clamp, no floats in SQLite.
+Agents never pass a confidence number. Melfina derives it from observations. Integer 0–1000, clamp, no floats in SQLite. The live score counts recorded assertions **by author**; it does not compare `source`. Two agents citing the same deploy log both count. Agent guidance (initialize and `knowledge_connect`) is to look up existing provenance and skip reasserting from evidence already on the link. Scoring itself is unchanged.
 
 ### Formula (v1, inspectable)
 
@@ -265,7 +265,7 @@ Unresolved name-only related rows from pre-migration data that never matched an 
 
 ### Instructions / skills / catalog
 
-- `MemoryContract::SERVER` is the initialize blurb (`MelfinaServer` `#[Instructions]`). It includes memory routing, graph hygiene, internal-nouns-first, and binary-file paths. After lookup, follow typed links; write new connections with `knowledge_connect` and the event payload; do not overwrite wiki `state` with a link.
+- `MemoryContract::SERVER` is the initialize blurb (`MelfinaServer` `#[Instructions]`). It includes memory routing, graph hygiene, internal-nouns-first, and binary-file paths. After lookup, follow typed links; write new connections with `knowledge_connect` and the event payload; do not overwrite wiki `state` with a link. Before asserting a link, look up existing provenance and skip reasserting from evidence already on the edge. Confidence is described as a score based on recorded assertions by author.
 - Tool descriptions for `write_file`, `write_file_binary`, `write_shared`, `knowledge_lookup`, `knowledge_search`, `knowledge_upsert`, and `knowledge_connect` live on the same class so the boundary is visible at the write tool, not only in initialize.
 - `ToolCatalog`: `knowledge_connect` → `knowledge:write`, JSON tool. Generated skills and HTTP fallback come along for free.
 - `PluginRepo` umbrella bullets interpolate `MemoryContract::skillToolList()` — dedicated, fleet, and public packages share one list.

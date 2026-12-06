@@ -151,7 +151,7 @@ class KnowledgeLookup extends Tool
             'query' => $schema->string()->description('Canonical name, alias, persona name, this agent\'s contextual title, or the reserved word operator. Lookup returns the canonical entity; it does not change how you address anyone.')->required(),
             'entry_id' => $schema->integer()->description('Stable entity id. When supplied with query, both must name the same canonical entity.'),
             'ref' => $schema->string()->enum(['operator'])->description('Structured installation role. Prefer ref=operator over relying on a person named Operator.'),
-            'history' => $schema->boolean()->description('Also return wiki version history and recent graph observations.'),
+            'history' => $schema->boolean()->description('Also return wiki version history and recent graph observations (author, source). Inspect sources before reasserting a link from the same evidence.'),
             'hops' => $schema->integer()->description('Neighborhood depth. 1 (default) is the typed 1-hop links payload; 2 also returns a bounded walk.'),
             'min_confidence' => $schema->integer()->description('Hide links below this milli-confidence (0–1000). Default 0 so weak links stay visible.'),
             ...$this->personaSchema($schema),

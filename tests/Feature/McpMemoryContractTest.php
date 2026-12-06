@@ -21,6 +21,8 @@ it('exposes the memory-routing contract on MCP initialize', function () {
         ->and($instructions)->toContain('recommendation is not a decision')
         ->and($instructions)->toContain('no proposal queue')
         ->and($instructions)->toContain('no owner-approval step')
+        ->and($instructions)->toContain('score based on recorded assertions by author')
+        ->and($instructions)->toContain('skip reasserting it from evidence already recorded')
         ->and($instructions)->not->toContain('await owner approval');
 });
 
@@ -57,6 +59,9 @@ it('exposes routing guidance on write and knowledge tool descriptions through MC
         ->and($tools['knowledge_upsert']['description'])->toContain('recommendation is not a decision')
         ->and($tools['knowledge_upsert']['description'])->toContain('no proposal queue')
         ->and($tools['knowledge_connect']['description'])->toContain('co-occurrence in a discussion is not a relationship')
+        ->and($tools['knowledge_connect']['description'])->toContain('skip if this same evidence (source) is already recorded')
+        ->and($tools['knowledge_connect']['description'])->toContain('score based on recorded assertions by author')
+        ->and($tools['knowledge_connect']['description'])->not->toContain('Confidence rises when other agents independently assert')
         ->and($tools['knowledge_connect']['description'])->toContain('no owner-approval step')
         ->and($tools['knowledge_lookup']['description'])->toContain('not working notes')
         ->and($tools['knowledge_search']['description'])->toContain('Working notes live in files');
@@ -81,5 +86,7 @@ it('interpolates the shared routing bullets into every umbrella skill variant', 
         ->and($repos->publicPackageFiles()['skills/melfina/SKILL.md'])->toContain($list)
         ->and($list)->toContain('Default home for working notes')
         ->and($list)->toContain('not itself canonical structured knowledge')
-        ->and($list)->toContain('Write only independently supported facts');
+        ->and($list)->toContain('Write only independently supported facts')
+        ->and($list)->toContain('skip reasserting a link from evidence already recorded')
+        ->and($list)->toContain('score based on recorded assertions by author');
 });
