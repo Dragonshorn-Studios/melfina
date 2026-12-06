@@ -3,6 +3,7 @@
 namespace App\Mcp\Tools;
 
 use App\Mcp\Concerns\ResolvesAgent;
+use App\Mcp\MemoryContract;
 use App\Models\VfsFile;
 use App\Support\FileMime;
 use Illuminate\Contracts\JsonSchema\JsonSchema;
@@ -15,7 +16,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tool;
 
 #[Name('write_file_binary')]
-#[Description('Write a binary file (image, PDF, any non-text bytes) to your private file tree. Send the raw bytes in `content_base64` (base64-encoded); the stored mime is always sniffed from the actual bytes, so a wrong `mime` claim cannot stick. UTF-8 text written this way still lands as a normal text file. For payloads over ~1 MB prefer `PUT /api/files/{path}` — raw bytes, no base64 overhead.')]
+#[Description(MemoryContract::WRITE_FILE_BINARY)]
 class WriteFileBinary extends Tool
 {
     use ResolvesAgent;

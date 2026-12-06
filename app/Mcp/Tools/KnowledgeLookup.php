@@ -3,6 +3,7 @@
 namespace App\Mcp\Tools;
 
 use App\Mcp\Concerns\ResolvesAgent;
+use App\Mcp\MemoryContract;
 use App\Models\KnowledgeIdentityStatus;
 use App\Services\KnowledgeGraph;
 use App\Services\KnowledgeIdentityContext;
@@ -17,7 +18,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tool;
 
 #[Name('knowledge_lookup')]
-#[Description('Look up a named internal thing — a project, service, codename, decision, convention, runbook, person, event, or concept — in the shared knowledge base. Returns the wiki body plus a typed 1-hop neighborhood (predicate, peer, confidence). Names, aliases, persona names, and this agent\'s contextual titles resolve to the same canonical entity id. Internal nouns first, internet second: always try this before any external/web search when an unfamiliar proper noun appears. On a miss it says so plainly and suggests external lookup. Ambiguous names are not a miss — they return code ambiguous_reference and do not suggest the internet.')]
+#[Description(MemoryContract::KNOWLEDGE_LOOKUP)]
 class KnowledgeLookup extends Tool
 {
     use ResolvesAgent;

@@ -34,6 +34,27 @@ Keep the market line: *not a shared memory layer*. The graph is a **canonical wo
 
 No Neo4j, no embeddings, no vector index. SQLite + Eloquent. Recursive CTEs for bounded walks.
 
+## Memory routing
+
+The graph is curated shared knowledge, not a scratchpad. Agents write to it autonomously — there is **no** proposal queue and **no** owner-approval step for normal knowledge operations. Owner confirm / retract / permanent on the console is optional strengthening, not a gate.
+
+The live MCP copy of this contract is `App\Mcp\MemoryContract` (initialize instructions, write-tool descriptions, umbrella-skill bullets). Generated HTTP skills inherit the tool descriptions through `ToolCatalog`. Do not fork a second protocol copy.
+
+| Input | Correct destination |
+| --- | --- |
+| Agent's market viability assessment | Private file (`write_file`; `write_shared` if collaborators need it) |
+| Confirmed organizational decision to discontinue a product | Existing project state or a `decision` entity, with provenance |
+| Tomorrow's audit checklist | Private file |
+| Confirmed service dependency | Typed graph relationship (`knowledge_connect`) |
+| Research report comparing libraries | File; only extract durable supported facts when appropriate |
+| Unconfirmed possible dependency | Working note, not an asserted graph edge |
+
+Private files are the default for an agent's own working notes, plans, checklists, task state, hypotheses, recommendations, drafts, and research reports. Shared files hold supporting documents other agents need that are not themselves canonical structured knowledge.
+
+A recommendation is not a decision; a proposed plan is not evidence that something happened. An agent may extract a concise, independently supported durable fact from research, or record an actually confirmed decision — keep the supporting analysis in files and cite provenance.
+
+Before a graph write: look up or search existing entities, reuse canonical names and aliases, update existing entries, and pass `expected_version` when updating an entry already read. Record meaningful provenance; distinguish observed facts from uncertainty; never mark an entry verified without verification. Typed relationships need evidence — co-occurrence in a discussion is not a relationship, and repeated assertions from the same source are not independent corroboration. Do not create speculative stub entities. Prefer concise entity state over transcript dumps, entire reports, temporary task status, or duplicate knowledge.
+
 ## Model
 
 Three records. Entities are the nouns. Links are the typed edges. Observations are the events — the source of truth for confidence.
@@ -244,10 +265,11 @@ Unresolved name-only related rows from pre-migration data that never matched an 
 
 ### Instructions / skills / catalog
 
-- `MelfinaServer` instructions: after lookup, follow typed links; write new connections with `knowledge_connect` and the event payload; do not overwrite wiki `state` with a link.
+- `MemoryContract::SERVER` is the initialize blurb (`MelfinaServer` `#[Instructions]`). It includes memory routing, graph hygiene, internal-nouns-first, and binary-file paths. After lookup, follow typed links; write new connections with `knowledge_connect` and the event payload; do not overwrite wiki `state` with a link.
+- Tool descriptions for `write_file`, `write_file_binary`, `write_shared`, `knowledge_lookup`, `knowledge_search`, `knowledge_upsert`, and `knowledge_connect` live on the same class so the boundary is visible at the write tool, not only in initialize.
 - `ToolCatalog`: `knowledge_connect` → `knowledge:write`, JSON tool. Generated skills and HTTP fallback come along for free.
-- `PluginRepo` umbrella bullets: mention `knowledge_connect`.
-- Fleet/server copy: internal nouns first still holds.
+- `PluginRepo` umbrella bullets interpolate `MemoryContract::skillToolList()` — dedicated, fleet, and public packages share one list.
+- Fleet/server copy: internal nouns first still holds. Agents do not need owner approval for normal graph writes.
 
 ## Owner console
 

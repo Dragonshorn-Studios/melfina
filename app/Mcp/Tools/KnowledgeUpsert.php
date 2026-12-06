@@ -3,6 +3,7 @@
 namespace App\Mcp\Tools;
 
 use App\Mcp\Concerns\ResolvesAgent;
+use App\Mcp\MemoryContract;
 use App\Models\KnowledgeAuthorKind;
 use App\Models\KnowledgeEntry;
 use App\Services\KnowledgeEntryWriter;
@@ -18,7 +19,7 @@ use Laravel\Mcp\Server\Attributes\Name;
 use Laravel\Mcp\Server\Tool;
 
 #[Name('knowledge_upsert')]
-#[Description('Create or update a canonical knowledge entry — a project, service, decision, convention, runbook, person, or concept the install should know by name. `entry` is a target reference (canonical name, alias, persona name, or this agent\'s contextual title), not a rename: updating through an alias keeps the canonical name. Every write records a versioned snapshot with you as author. Pass expected_version to fail instead of clobbering a change someone else just made. Pass entry_id to pin the target; id and entry must agree.')]
+#[Description(MemoryContract::KNOWLEDGE_UPSERT)]
 class KnowledgeUpsert extends Tool
 {
     use ResolvesAgent;
@@ -145,11 +146,11 @@ class KnowledgeUpsert extends Tool
             'type' => $schema->string()->enum(KnowledgeEntry::TYPES)->description('Entry type. Required when creating.'),
             'aliases' => $schema->array()->items($schema->string())->description('Other global names this entry answers to (ordinary aliases). Does not add or remove scoped agent titles or persona/handle identifiers.'),
             'summary' => $schema->string()->description('One-line "what is this" — shown in search results.'),
-            'state' => $schema->string()->description('Current state and important constraints — the durable facts.'),
-            'related' => $schema->array()->items($schema->string())->description('Canonical names of related entries.'),
-            'source' => $schema->string()->description('Provenance — where this knowledge came from (doc, ticket, chat).'),
-            'verified' => $schema->boolean()->description('Mark the entry as freshly verified — bumps verified_at.'),
-            'expected_version' => $schema->integer()->description('Optimistic-lock guard: only write if the entry is still at this version.'),
+            'state' => $schema->string()->description('Current state and important constraints — the durable facts. Not working notes, transcripts, or entire reports.'),
+            'related' => $schema->array()->items($schema->string())->description('Canonical names of related entries. Prefer knowledge_connect for typed, evidenced links.'),
+            'source' => $schema->string()->description('Provenance — where this knowledge came from (doc, ticket, chat). Record meaningful provenance on every write.'),
+            'verified' => $schema->boolean()->description('Mark the entry as freshly verified — bumps verified_at. Only after you have actually verified it; never for speculative material.'),
+            'expected_version' => $schema->integer()->description('Optimistic-lock guard: only write if the entry is still at this version. Pass this when updating an entry you already read.'),
             ...$this->personaSchema($schema),
         ];
     }

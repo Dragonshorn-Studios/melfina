@@ -46,6 +46,7 @@ it('shows the persona payload, server instructions, and tool surface', function 
         ->assertSee('gruff, precise')
         ->assertSee('owner prefers terse replies')
         ->assertSee('You are connected to your own private Melfina brain')
+        ->assertSee('Memory routing:')
         ->assertSee('You are nav-brain')
         ->assertSee('read_instructions')
         ->assertSee('knowledge_lookup');
