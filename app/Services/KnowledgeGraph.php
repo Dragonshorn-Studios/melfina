@@ -497,7 +497,7 @@ class KnowledgeGraph
             }
         }
 
-        $observationsByLink = $this->newestObservationsByLink(
+        $observationsByLink = self::newestObservationsByLink(
             array_values(array_unique(array_column($deduped, 'id'))),
         );
 
@@ -527,7 +527,7 @@ class KnowledgeGraph
      * @param  list<int>  $linkIds
      * @return Collection<int|string, Collection<int, KnowledgeObservation>>
      */
-    private function newestObservationsByLink(array $linkIds): Collection
+    public static function newestObservationsByLink(array $linkIds): Collection
     {
         if ($linkIds === []) {
             return collect();
@@ -554,6 +554,22 @@ class KnowledgeGraph
             ->orderByDesc('id')
             ->get()
             ->groupBy('link_id');
+    }
+
+    /**
+     * Newest serialized observations for one edge, using the same SQL cap
+     * as the constellation snapshot.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function observationsForLink(int $linkId): array
+    {
+        $byLink = self::newestObservationsByLink([$linkId]);
+        $bucket = $byLink->get($linkId)
+            ?? $byLink->get((string) $linkId)
+            ?? collect();
+
+        return self::serializeObservations($bucket);
     }
 
     /**

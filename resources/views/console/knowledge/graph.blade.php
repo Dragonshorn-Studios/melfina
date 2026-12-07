@@ -92,7 +92,6 @@
 
                     <section id="kg-link-evidence" class="kg-inspector-section" aria-label="Relationship observations">
                         <p class="kg-sidebar-label">Observations &amp; provenance</p>
-                        <p id="kg-link-evidence-hint" class="hidden"></p>
                         <p id="kg-link-evidence-empty" class="kg-evidence-empty">No observation metadata on this link.</p>
                         <div id="kg-link-latest" class="kg-provenance hidden">
                             <p id="kg-link-latest-head" class="kg-provenance__head"></p>

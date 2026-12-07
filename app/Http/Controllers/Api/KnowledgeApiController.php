@@ -8,7 +8,6 @@ use App\Models\KnowledgeEntry;
 use App\Models\KnowledgeEntryRedirect;
 use App\Models\KnowledgeIdentityStatus;
 use App\Models\KnowledgeLink;
-use App\Models\KnowledgeObservation;
 use App\Models\KnowledgeObservationKind;
 use App\Models\KnowledgePredicate;
 use App\Models\User;
@@ -379,15 +378,7 @@ class KnowledgeApiController extends Controller
      */
     private static function withObservations(array $payload, KnowledgeLink $link): array
     {
-        $observations = $link->observations()
-            ->orderByDesc('id')
-            ->limit(KnowledgeGraph::OBSERVATION_LIMIT)
-            ->get();
-
-        $payload['observations'] = $observations
-            ->map(fn (KnowledgeObservation $observation) => KnowledgeGraph::serializeObservation($observation))
-            ->values()
-            ->all();
+        $payload['observations'] = KnowledgeGraph::observationsForLink($link->id);
 
         return $payload;
     }

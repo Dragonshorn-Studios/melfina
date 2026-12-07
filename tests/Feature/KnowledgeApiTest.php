@@ -6,6 +6,8 @@ use App\Models\KnowledgeEntryRedirect;
 use App\Models\KnowledgeIdentifier;
 use App\Models\KnowledgeLink;
 use App\Models\KnowledgeLinkStatus;
+use App\Models\KnowledgeObservation;
+use App\Models\KnowledgeObservationKind;
 use App\Models\KnowledgePredicate;
 use App\Models\User;
 use App\Services\KnowledgeGraph;
@@ -677,4 +679,46 @@ it('returns observations after confirming a link', function () {
         ->assertOk()
         ->assertJsonPath('link.observations.0.kind', 'owner_confirm')
         ->assertJsonPath('link.observations.0.author', 'owner');
+});
+
+it('caps observation payloads on link writes', function () {
+    for ($i = 0; $i < 25; $i++) {
+        KnowledgeObservation::factory()->create([
+            'link_id' => $this->link->id,
+            'entry_id' => $this->yukine->id,
+            'kind' => KnowledgeObservationKind::LinkAssert,
+            'payload' => ['note' => 'n'.$i],
+        ]);
+    }
+
+    $confirmed = $this->actingAs($this->owner)
+        ->postJson(route('api.knowledge.links.confirm', ['link' => $this->link->id]))
+        ->assertOk()
+        ->json('link.observations');
+
+    expect($confirmed)->toHaveCount(KnowledgeGraph::OBSERVATION_LIMIT)
+        ->and($confirmed[0]['kind'])->toBe('owner_confirm')
+        ->and($confirmed[0]['note'])->toBeNull();
+
+    $locked = $this->actingAs($this->owner)
+        ->postJson(route('api.knowledge.links.permanent', ['link' => $this->link->id]), [
+            'permanent' => true,
+        ])
+        ->assertOk()
+        ->json('link.observations');
+
+    expect($locked)->toHaveCount(KnowledgeGraph::OBSERVATION_LIMIT)
+        ->and($locked[0]['kind'])->toBe('owner_permanent');
+
+    $fixed = $this->actingAs($this->owner)
+        ->putJson(route('api.knowledge.links.update', ['link' => $this->link->id]), [
+            'from' => 'Yukine',
+            'to' => 'Botbox',
+            'predicate' => 'related_to',
+        ])
+        ->assertOk()
+        ->json('link.observations');
+
+    expect($fixed)->toHaveCount(KnowledgeGraph::OBSERVATION_LIMIT)
+        ->and($fixed[0]['kind'])->toBe('link_fix');
 });

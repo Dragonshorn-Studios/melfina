@@ -93,7 +93,7 @@ it('keeps the markup the viewer reads in place', function () {
         'kg-node-edit', 'kg-entity-list', 'kg-entity-count', 'kg-search-count',
         'kg-zoom-in', 'kg-zoom-out', 'kg-fit',
         'kg-node-neighbors', 'kg-link-from', 'kg-link-to',
-        'kg-link-observations', 'kg-link-evidence-empty', 'kg-link-evidence-hint',
+        'kg-link-observations', 'kg-link-evidence-empty',
         'kg-link-metadata', 'kg-link-history',
     ] as $id) {
         $response->assertSee('id="'.$id.'"', false);
@@ -333,4 +333,14 @@ it('navigates the inspector by stable ids without rewriting untrusted text as ht
     $metadata = $matches[0] ?? '';
     expect($metadata)->toContain('textContent')
         ->and($metadata)->not->toContain('innerHTML');
+
+    preg_match('/    async handleConfirmLinkSubmit\(e\).*?\n    \},/s', $source, $matches);
+    $confirm = $matches[0] ?? '';
+    expect($confirm)->toContain('link.observations = data.link.observations')
+        ->and($confirm)->toContain('this.showLink(link)');
+
+    preg_match('/    async handlePermanentLinkSubmit\(e, isPermanent\).*?\n    \},/s', $source, $matches);
+    $permanent = $matches[0] ?? '';
+    expect($permanent)->toContain('link.observations = data.link.observations')
+        ->and($permanent)->toContain('this.showLink(link)');
 });
