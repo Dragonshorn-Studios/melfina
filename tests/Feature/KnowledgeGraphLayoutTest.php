@@ -163,7 +163,9 @@ it('attaches observation metadata to constellation links', function () {
     $observations = $constellation['links'][0]['observations'];
 
     expect($constellation['links'])->toHaveCount(1)
+        ->and($observations)->toBeArray()
         ->and($observations)->toHaveCount(1)
+        ->and($constellation['links'][0]['observation_count'])->toBe(1)
         ->and($observations[0]['kind'])->toBe('link_assert')
         ->and($observations[0]['author'])->toBe('grokbot')
         ->and($observations[0]['note'])->toBe('Married in the wiki')

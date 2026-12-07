@@ -293,6 +293,29 @@ it('keeps navigation controls out of the mutation forms', function () {
 it('navigates the inspector by stable ids without rewriting untrusted text as html', function () {
     $source = file_get_contents(resource_path('js/knowledge-graph.js'));
 
+    preg_match('/    async init\(rootElement\).*?\n    \},/s', $source, $matches);
+    $init = $matches[0] ?? '';
+    expect($init)->toContain('this.parseInitialData()')
+        ->and($init)->toContain('this.state.snapshotLoaded')
+        ->and($init)->toContain('this.finishInitialView()')
+        ->and($init)->toContain('this.loadData(this.state.focusId)');
+
+    preg_match('/    parseInitialData\(\).*?\n    \},/s', $source, $matches);
+    $parse = $matches[0] ?? '';
+    expect($parse)->toContain('this.toLink(link)')
+        ->and($parse)->toContain('this.state.snapshotLoaded = true');
+
+    preg_match('/    async loadData\(focusId = null\).*?\n    \},/s', $source, $matches);
+    $load = $matches[0] ?? '';
+    expect($load)->toContain('this.toLink(link)')
+        ->and($load)->toContain('this.finishInitialView()');
+
+    preg_match('/    toLink\(dataLink\).*?\n    \},/s', $source, $matches);
+    $toLink = $matches[0] ?? '';
+    expect($toLink)->toContain('Array.isArray(dataLink.observations)')
+        ->and($toLink)->toContain('dataLink.observation_count')
+        ->and($toLink)->toContain('dataLink.observations.length');
+
     preg_match('/    openEntityById\(id\).*?\n    \},/s', $source, $matches);
     $openEntity = $matches[0] ?? '';
     expect($openEntity)->toContain('this.numericId(id)')
@@ -333,10 +356,24 @@ it('navigates the inspector by stable ids without rewriting untrusted text as ht
     expect($json)->toContain('pre.textContent')
         ->and($json)->not->toContain('innerHTML');
 
+    preg_match('/    renderObservations\(link\).*?\n    \},/s', $source, $matches);
+    $renderObservations = $matches[0] ?? '';
+    expect($renderObservations)->toContain("empty.classList.toggle('hidden', observations.length > 0)")
+        ->and($renderObservations)->toContain("history.classList.toggle('hidden', observations.length === 0)")
+        ->and($renderObservations)->toContain('history.open = false')
+        ->and($renderObservations)->toContain('View history · ${shown} of ${total}')
+        ->and($renderObservations)->toContain('this.renderMetadata(latest?.data)')
+        ->and($renderObservations)->toContain('list.replaceChildren()');
+
     preg_match('/    renderMetadata\(data\).*?\n    \},/s', $source, $matches);
     $metadata = $matches[0] ?? '';
     expect($metadata)->toContain('textContent')
-        ->and($metadata)->not->toContain('innerHTML');
+        ->and($metadata)->not->toContain('innerHTML')
+        ->and($metadata)->toContain("typeof value === 'object'")
+        ->and($metadata)->toContain('complex.push')
+        ->and($metadata)->toContain('scalars.push')
+        ->and($metadata)->toContain('this.renderJsonBlock(key, value)')
+        ->and($metadata)->toContain('dd.textContent = String(value)');
 
     preg_match('/    async handleConfirmLinkSubmit\(e\).*?\n    \},/s', $source, $matches);
     $confirm = $matches[0] ?? '';

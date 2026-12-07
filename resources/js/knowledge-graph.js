@@ -47,6 +47,7 @@ const KnowledgeGraphSimple = {
         savedPositions: {},
         loadingForms: new Set(),
         viewInitialized: false,
+        snapshotLoaded: false,
     },
 
     // Get CSRF token for AJAX requests
@@ -228,12 +229,19 @@ const KnowledgeGraphSimple = {
         
         this.render();
         this.renderEntityList();
-        
-        await this.loadData(this.state.focusId);
+
+        // The Blade snapshot is the same constellation the API would
+        // return. Fetching it again on first paint ships every capped
+        // observation list twice.
+        if (this.state.snapshotLoaded) {
+            this.finishInitialView();
+        } else {
+            await this.loadData(this.state.focusId);
+        }
+
         if (this.state.focusId) {
             this.centerOnNode(this.state.focusId);
         }
-        
     },
 
     parseInitialData() {
@@ -246,7 +254,8 @@ const KnowledgeGraphSimple = {
         try {
             const snapshot = JSON.parse(dataEl.textContent);
             this.state.nodes = snapshot.nodes || [];
-            this.state.links = snapshot.links || [];
+            this.state.links = (snapshot.links || []).map((link) => this.toLink(link));
+            this.state.snapshotLoaded = true;
         } catch (error) {
             console.error('Failed to parse initial data:', error);
             this.showStatus('The graph data on this page could not be read.', 'error');
@@ -280,42 +289,49 @@ const KnowledgeGraphSimple = {
             if (response.ok) {
                 const data = await response.json();
                 this.state.nodes = data.nodes || [];
-                this.state.links = data.links || [];
-                
+                this.state.links = (data.links || []).map((link) => this.toLink(link));
+
                 // A missing focus id must stay unfocused — not jump to
                 // nodes[0] and rewrite the share URL.
                 if (focus && !this.state.nodes.some(n => String(n.id) === String(focus))) {
                     this.state.focusId = null;
                 }
-                
-                // Apply layout
-                this.applyForceLayout();
 
+                this.applyForceLayout();
                 this.updateURL();
                 this.render();
                 this.renderEntityList();
-
-                if (!this.state.viewInitialized) {
-                    this.fitGraph();
-                    this.state.viewInitialized = true;
-                }
-
-                if (this.state.selectedLinkId) {
-                    const selectedLink = this.state.links.find(
-                        (link) => String(link.id) === String(this.state.selectedLinkId),
-                    );
-                    if (selectedLink) {
-                        this.showLink(selectedLink);
-                    } else {
-                        this.state.selectedLinkId = null;
-                    }
-                }
+                this.finishInitialView();
             } else {
                 this.showStatus(await this.readError(response), 'error');
             }
         } catch (error) {
             console.error('Failed to load graph data:', error);
             this.showStatus('Could not reach the server. Please try again.', 'error');
+        }
+    },
+
+    finishInitialView() {
+        if (!this.state.viewInitialized) {
+            this.fitGraph();
+            this.state.viewInitialized = true;
+        }
+
+        this.revealSelectedLink();
+    },
+
+    revealSelectedLink() {
+        if (!this.state.selectedLinkId) {
+            return;
+        }
+
+        const selectedLink = this.state.links.find(
+            (link) => String(link.id) === String(this.state.selectedLinkId),
+        );
+        if (selectedLink) {
+            this.showLink(selectedLink);
+        } else {
+            this.state.selectedLinkId = null;
         }
     },
 

@@ -209,7 +209,9 @@ it('connects two entities and returns the typed neighborhood on lookup', functio
     expect($found['links']['outgoing'])->toHaveCount(1)
         ->and($found['links']['outgoing'][0]['predicate'])->toBe('runs_on')
         ->and($found['links']['outgoing'][0]['name'])->toBe('Botbox')
-        ->and($found['links']['outgoing'][0]['confidence'])->toBe(220);
+        ->and($found['links']['outgoing'][0]['confidence'])->toBe(220)
+        ->and($found['links']['outgoing'][0]['observation_count'])->toBe(1)
+        ->and($found['links']['outgoing'][0])->not->toHaveKey('observations');
 
     $inverse = knowledgeResult(($this->mcpTool)('knowledge_lookup', ['query' => 'Botbox']));
     expect($inverse['links']['incoming'][0]['predicate'])->toBe('hosts');

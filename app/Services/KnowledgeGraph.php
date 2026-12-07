@@ -944,7 +944,7 @@ class KnowledgeGraph
                     $best = $row['hop'];
                 }
             }
-            $best['observations'] = KnowledgeObservation::query()
+            $best['observation_count'] = KnowledgeObservation::query()
                 ->whereIn('link_id', $linkIds)
                 ->count();
             $out[] = $best;
@@ -978,7 +978,9 @@ class KnowledgeGraph
             'disputed' => $link->disputed,
             'permanent' => $link->permanent,
             'status' => $link->status->value,
-            'observations' => $link->observation_count,
+            // Lookup hops keep a count. Constellation links attach the
+            // serialized observation list on `observations` instead.
+            'observation_count' => $link->observation_count,
         ];
     }
 
