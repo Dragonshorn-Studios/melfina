@@ -1075,28 +1075,18 @@ const KnowledgeGraphSimple = {
         const item = document.createElement('li');
         item.className = 'kg-neighbor';
 
-        const dir = document.createElement('span');
-        dir.className = 'kg-neighbor__dir';
-        dir.setAttribute('aria-hidden', 'true');
-        dir.textContent = outgoing ? 'out' : 'in';
+        const line = document.createElement('div');
+        line.className = 'kg-neighbor__line';
 
-        const predicateBtn = document.createElement('button');
-        predicateBtn.type = 'button';
-        predicateBtn.className = 'kg-neighbor__predicate';
-        predicateBtn.dataset.kgNav = 'link';
-        const linkId = this.numericId(link.id);
-        if (linkId) {
-            predicateBtn.dataset.linkId = linkId;
-        } else {
-            predicateBtn.disabled = true;
-        }
-        predicateBtn.textContent = link.predicate;
-        predicateBtn.title = `Open ${link.predicate} relationship`;
-        predicateBtn.setAttribute('aria-label', `Open ${link.predicate} relationship`);
+        const path = document.createElement('span');
+        path.className = 'kg-neighbor__path';
+        path.textContent = outgoing
+            ? `→ ${link.predicate} →`
+            : `← ${link.predicate} ←`;
 
         const peerBtn = document.createElement('button');
         peerBtn.type = 'button';
-        peerBtn.className = 'kg-neighbor__peer';
+        peerBtn.className = 'kg-ref';
         peerBtn.dataset.kgNav = 'entity';
         const peerId = this.numericId(outgoing ? link.to : link.from);
         if (peerId) {
@@ -1109,7 +1099,23 @@ const KnowledgeGraphSimple = {
         peerBtn.title = peerName;
         peerBtn.setAttribute('aria-label', `Open entity ${peerName}`);
 
-        item.append(dir, predicateBtn, peerBtn);
+        line.append(path, peerBtn);
+
+        const edgeBtn = document.createElement('button');
+        edgeBtn.type = 'button';
+        edgeBtn.className = 'kg-neighbor__edge';
+        edgeBtn.dataset.kgNav = 'link';
+        const linkId = this.numericId(link.id);
+        if (linkId) {
+            edgeBtn.dataset.linkId = linkId;
+        } else {
+            edgeBtn.disabled = true;
+        }
+        edgeBtn.textContent = '↗';
+        edgeBtn.title = `Open ${link.predicate} relationship`;
+        edgeBtn.setAttribute('aria-label', `Open ${link.predicate} relationship`);
+
+        item.append(line, edgeBtn);
 
         return item;
     },
@@ -1141,7 +1147,7 @@ const KnowledgeGraphSimple = {
             );
 
             if (labelEl) {
-                labelEl.textContent = `—${link.predicate}→`;
+                labelEl.textContent = `→ ${link.predicate} →`;
             }
 
             if (metaEl) {
@@ -1207,23 +1213,94 @@ const KnowledgeGraphSimple = {
     renderObservations(link) {
         const list = document.getElementById('kg-link-observations');
         const empty = document.getElementById('kg-link-evidence-empty');
-        const hint = document.getElementById('kg-link-evidence-hint');
-        if (!list) {
+        const latestEl = document.getElementById('kg-link-latest');
+        const latestHead = document.getElementById('kg-link-latest-head');
+        const latestNote = document.getElementById('kg-link-latest-note');
+        const history = document.getElementById('kg-link-history');
+        const observations = Array.isArray(link.observations) ? link.observations : [];
+        const latest = observations[0] ?? null;
+
+        this.renderMetadata(latest?.data);
+
+        if (empty) {
+            empty.classList.toggle('hidden', observations.length > 0);
+        }
+        if (latestEl) {
+            latestEl.classList.toggle('hidden', !latest);
+        }
+        if (history) {
+            history.classList.toggle('hidden', observations.length === 0);
+            history.open = false;
+        }
+
+        if (latest && latestHead) {
+            latestHead.textContent = [latest.author, this.formatObservationDate(latest.occurred_at || latest.created_at)]
+                .filter(Boolean)
+                .join(' · ');
+        }
+        if (latestNote) {
+            latestNote.textContent = latest?.note || '';
+            latestNote.hidden = !latest?.note;
+        }
+
+        if (list) {
+            list.replaceChildren();
+            for (const observation of observations) {
+                list.appendChild(this.renderObservation(observation));
+            }
+        }
+    },
+
+    renderMetadata(data) {
+        const section = document.getElementById('kg-link-metadata');
+        const list = document.getElementById('kg-link-metadata-list');
+        const nested = document.getElementById('kg-link-metadata-nested');
+        if (!section || !list) {
             return;
         }
 
         list.replaceChildren();
-        const observations = Array.isArray(link.observations) ? link.observations : [];
-        if (empty) {
-            empty.classList.toggle('hidden', observations.length > 0);
-        }
-        if (hint) {
-            hint.classList.toggle('hidden', observations.length === 0);
+        nested?.replaceChildren();
+
+        const scalars = [];
+        const complex = [];
+        if (data && typeof data === 'object' && !Array.isArray(data)) {
+            for (const [key, value] of Object.entries(data)) {
+                if (value !== null && typeof value === 'object') {
+                    complex.push([key, value]);
+                } else if (value !== null && value !== '') {
+                    scalars.push([key, value]);
+                }
+            }
+        } else if (Array.isArray(data) && data.length > 0) {
+            complex.push(['data', data]);
         }
 
-        for (const observation of observations) {
-            list.appendChild(this.renderObservation(observation));
+        for (const [key, value] of scalars) {
+            const dt = document.createElement('dt');
+            dt.textContent = key;
+            const dd = document.createElement('dd');
+            dd.textContent = String(value);
+            list.append(dt, dd);
         }
+        for (const [key, value] of complex) {
+            nested?.appendChild(this.renderJsonBlock(key, value));
+        }
+
+        section.classList.toggle('hidden', scalars.length === 0 && complex.length === 0);
+    },
+
+    formatObservationDate(value) {
+        if (!value) {
+            return '';
+        }
+
+        const date = new Date(value);
+        if (Number.isNaN(date.getTime())) {
+            return String(value);
+        }
+
+        return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
     },
 
     renderObservation(observation) {
@@ -1232,8 +1309,9 @@ const KnowledgeGraphSimple = {
 
         const head = document.createElement('p');
         head.className = 'kg-observation__head';
-        const when = observation.occurred_at || observation.created_at || '';
-        head.textContent = [observation.kind, observation.author, when].filter(Boolean).join(' · ');
+        head.textContent = [observation.author, this.formatObservationDate(observation.occurred_at || observation.created_at)]
+            .filter(Boolean)
+            .join(' · ');
         item.appendChild(head);
 
         const dl = document.createElement('dl');

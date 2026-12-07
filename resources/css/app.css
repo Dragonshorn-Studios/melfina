@@ -533,14 +533,33 @@ pre {
 #kg-permanent-form.hidden,
 #kg-unpermanent-form.hidden,
 #kg-link-evidence-empty.hidden,
-#kg-link-evidence-hint.hidden {
+#kg-link-evidence-hint.hidden,
+#kg-link-metadata.hidden,
+#kg-link-latest.hidden,
+#kg-link-history.hidden {
     display: none;
+}
+
+.kg-entity-title {
+    color: var(--color-cream);
+    font-size: 22px;
+    font-weight: 600;
+    line-height: 1.2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.kg-inspector-section {
+    border-top: 1px solid var(--color-border);
+    display: grid;
+    gap: 10px;
+    padding-top: 14px;
 }
 
 .kg-neighbors {
     display: grid;
-    gap: 4px;
-    margin-top: 8px;
+    gap: 2px;
     max-height: 220px;
     overflow-y: auto;
 }
@@ -549,139 +568,199 @@ pre {
     align-items: center;
     display: grid;
     gap: 8px;
-    grid-template-columns: 2.2em minmax(0, 1fr) minmax(0, 1.4fr);
+    grid-template-columns: minmax(0, 1fr) auto;
+    min-width: 0;
+    padding: 5px 0;
+}
+
+.kg-neighbor__line {
+    align-items: baseline;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
     min-width: 0;
 }
 
-.kg-neighbor__dir {
+.kg-neighbor__path,
+.kg-link-predicate {
     color: var(--color-steel);
-    font-family: var(--font-mono);
-    font-size: 9px;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
+    font-size: 14px;
 }
 
-.kg-neighbor__predicate,
-.kg-neighbor__peer,
 .kg-ref {
     background: transparent;
-    border: 1px solid transparent;
-    border-radius: var(--radius-console);
-    color: var(--color-cream);
+    border: 0;
+    border-radius: 0;
+    color: var(--color-amber);
     cursor: pointer;
-    font-family: var(--font-mono);
+    font-family: var(--font-ui);
+    font-size: 14px;
     min-width: 0;
     overflow: hidden;
-    padding: 3px 6px;
+    padding: 0;
     text-align: left;
+    text-decoration: underline;
+    text-decoration-color: var(--color-amber);
     text-overflow: ellipsis;
+    text-underline-offset: 3px;
     white-space: nowrap;
 }
 
-.kg-neighbor__predicate {
-    color: var(--color-amber);
-}
-
-.kg-neighbor__predicate:hover,
-.kg-neighbor__predicate:focus-visible,
-.kg-neighbor__peer:hover,
-.kg-neighbor__peer:focus-visible,
 .kg-ref:hover,
 .kg-ref:focus-visible {
-    border-color: var(--color-amber);
-    color: var(--color-amber);
+    color: var(--color-cream);
     outline: none;
+    text-decoration-color: var(--color-cream);
 }
 
 .kg-ref:disabled {
     color: var(--color-steel);
     cursor: default;
+    text-decoration: none;
 }
 
-.kg-link-ends {
-    display: grid;
+.kg-neighbor__edge {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--radius-console);
+    color: var(--color-steel);
+    cursor: pointer;
+    font-size: 13px;
+    line-height: 1;
+    padding: 4px 6px;
+}
+
+.kg-neighbor__edge:hover,
+.kg-neighbor__edge:focus-visible {
+    border-color: var(--color-border);
+    color: var(--color-amber);
+    outline: none;
+}
+
+.kg-link-sentence {
+    align-items: baseline;
+    display: flex;
+    flex-wrap: wrap;
     gap: 8px;
     margin-top: 8px;
 }
 
-.kg-link-end {
-    display: grid;
-    gap: 4px;
-    min-width: 0;
-}
-
-.kg-link-predicate {
+.kg-link-meta {
     color: var(--color-steel);
-    font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: 13px;
+    margin-top: 8px;
 }
 
-.kg-evidence {
+.kg-kv {
+    display: grid;
+    gap: 6px 16px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    margin: 0;
+}
+
+.kg-kv dt {
+    color: var(--color-steel);
+    font-size: 14px;
+}
+
+.kg-kv dd {
+    color: var(--color-cream);
+    font-size: 14px;
+    margin: 0;
+    text-align: right;
+}
+
+.kg-kv-nested {
     display: grid;
     gap: 8px;
 }
 
-.kg-evidence-hint,
 .kg-evidence-empty {
     color: var(--color-steel);
-    font-family: var(--font-mono);
-    font-size: 11px;
+    font-size: 13px;
     line-height: 1.4;
+}
+
+.kg-provenance {
+    display: grid;
+    gap: 4px;
+}
+
+.kg-provenance__head {
+    color: var(--color-cream);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.kg-provenance__note {
+    color: var(--color-cream);
+    font-size: 14px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
+.kg-history summary {
+    align-items: center;
+    color: var(--color-amber);
+    cursor: pointer;
+    display: flex;
+    font-size: 14px;
+    justify-content: space-between;
+    list-style: none;
+}
+
+.kg-history summary::after {
+    color: var(--color-steel);
+    content: '▾';
+    font-size: 12px;
+}
+
+.kg-history summary::-webkit-details-marker {
+    display: none;
+}
+
+.kg-history summary:hover,
+.kg-history summary:focus-visible {
+    color: var(--color-cream);
+    outline: none;
 }
 
 .kg-observations {
     display: grid;
-    gap: 10px;
-    max-height: 280px;
+    gap: 12px;
+    margin-top: 10px;
+    max-height: 220px;
     overflow-y: auto;
 }
 
 .kg-observation {
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-console);
     display: grid;
-    gap: 6px;
-    padding: 8px;
+    gap: 4px;
 }
 
 .kg-observation__head {
-    color: var(--color-steel);
-    font-family: var(--font-mono);
-    font-size: 10px;
-    letter-spacing: 0.04em;
+    color: var(--color-cream);
+    font-size: 13px;
+    font-weight: 600;
 }
 
 .kg-observation__meta {
     display: grid;
-    gap: 4px 10px;
-    grid-template-columns: auto minmax(0, 1fr);
+    gap: 2px;
     margin: 0;
 }
 
-.kg-observation__meta dt {
-    color: var(--color-steel);
-    font-family: var(--font-mono);
-    font-size: 10px;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-}
-
+.kg-observation__meta dt,
 .kg-observation__meta dd {
-    color: var(--color-cream);
-    font-family: var(--font-mono);
-    font-size: 12px;
+    color: var(--color-steel);
+    font-size: 13px;
     margin: 0;
-    min-width: 0;
-    overflow-wrap: anywhere;
 }
 
 .kg-json summary {
     color: var(--color-steel);
     cursor: pointer;
-    font-family: var(--font-mono);
-    font-size: 10px;
-    letter-spacing: 0.12em;
-    text-transform: uppercase;
+    font-size: 13px;
 }
 
 .kg-json summary:hover,
@@ -697,8 +776,8 @@ pre {
     margin: 6px 0 0;
     max-height: 160px;
     overflow: auto;
-    white-space: pre-wrap;
     overflow-wrap: anywhere;
+    white-space: pre-wrap;
 }
 
 .kg-entities {

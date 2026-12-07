@@ -94,6 +94,7 @@ it('keeps the markup the viewer reads in place', function () {
         'kg-zoom-in', 'kg-zoom-out', 'kg-fit',
         'kg-node-neighbors', 'kg-link-from', 'kg-link-to',
         'kg-link-observations', 'kg-link-evidence-empty', 'kg-link-evidence-hint',
+        'kg-link-metadata', 'kg-link-history',
     ] as $id) {
         $response->assertSee('id="'.$id.'"', false);
     }
@@ -307,6 +308,9 @@ it('navigates the inspector by stable ids without rewriting untrusted text as ht
         ->and($row)->toContain('dataset.linkId')
         ->and($row)->toContain('dataset.entityId')
         ->and($row)->toContain('textContent')
+        ->and($row)->toContain('→ ${link.predicate} →')
+        ->and($row)->toContain("'↗'")
+        ->and($row)->not->toContain("outgoing ? 'out' : 'in'")
         ->and($row)->not->toContain('innerHTML');
 
     preg_match('/    bindEndpointButton\(button, entityId, name\).*?\n    \},/s', $source, $matches);
@@ -324,4 +328,9 @@ it('navigates the inspector by stable ids without rewriting untrusted text as ht
     $json = $matches[0] ?? '';
     expect($json)->toContain('pre.textContent')
         ->and($json)->not->toContain('innerHTML');
+
+    preg_match('/    renderMetadata\(data\).*?\n    \},/s', $source, $matches);
+    $metadata = $matches[0] ?? '';
+    expect($metadata)->toContain('textContent')
+        ->and($metadata)->not->toContain('innerHTML');
 });
