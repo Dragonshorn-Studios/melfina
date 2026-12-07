@@ -168,6 +168,9 @@ const KnowledgeGraphSimple = {
             permanent: dataLink.permanent,
             disputed: dataLink.disputed,
             observations: Array.isArray(dataLink.observations) ? dataLink.observations : [],
+            observation_count: Number.isFinite(Number(dataLink.observation_count))
+                ? Number(dataLink.observation_count)
+                : (Array.isArray(dataLink.observations) ? dataLink.observations.length : 0),
         };
     },
 
@@ -1217,8 +1220,13 @@ const KnowledgeGraphSimple = {
         const latestHead = document.getElementById('kg-link-latest-head');
         const latestNote = document.getElementById('kg-link-latest-note');
         const history = document.getElementById('kg-link-history');
+        const historySummary = document.getElementById('kg-link-history-summary');
         const observations = Array.isArray(link.observations) ? link.observations : [];
         const latest = observations[0] ?? null;
+        const shown = observations.length;
+        const total = Number.isFinite(Number(link.observation_count))
+            ? Number(link.observation_count)
+            : shown;
 
         this.renderMetadata(latest?.data);
 
@@ -1231,6 +1239,11 @@ const KnowledgeGraphSimple = {
         if (history) {
             history.classList.toggle('hidden', observations.length === 0);
             history.open = false;
+        }
+        if (historySummary) {
+            historySummary.textContent = total > shown
+                ? `View history · ${shown} of ${total}`
+                : 'View history';
         }
 
         if (latest && latestHead) {
@@ -1953,6 +1966,9 @@ const KnowledgeGraphSimple = {
                         if (Array.isArray(data.link.observations)) {
                             link.observations = data.link.observations;
                         }
+                        if (Number.isFinite(Number(data.link.observation_count))) {
+                            link.observation_count = Number(data.link.observation_count);
+                        }
                         this.render();
                         this.showLink(link);
                     }
@@ -1983,6 +1999,9 @@ const KnowledgeGraphSimple = {
                         link.confidence = data.link.confidence;
                         if (Array.isArray(data.link.observations)) {
                             link.observations = data.link.observations;
+                        }
+                        if (Number.isFinite(Number(data.link.observation_count))) {
+                            link.observation_count = Number(data.link.observation_count);
                         }
                         this.render();
                         this.showLink(link);

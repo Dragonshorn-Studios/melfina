@@ -215,7 +215,50 @@ it('caps constellation observations per link at the newest rows', function () {
     $observations = $this->graph->constellation()['links'][0]['observations'];
 
     expect($observations)->toHaveCount(KnowledgeGraph::OBSERVATION_LIMIT)
-        ->and($observations[0]['note'])->toBe('n24');
+        ->and($observations[0]['note'])->toBe('n24')
+        ->and($this->graph->constellation()['links'][0]['observation_count'])->toBe(25);
+});
+
+it('caps constellation observations independently per link', function () {
+    $a = KnowledgeEntry::factory()->create([
+        'name' => 'Node A', 'name_lower' => 'node a', 'type' => 'concept',
+    ]);
+    $b = KnowledgeEntry::factory()->create([
+        'name' => 'Node B', 'name_lower' => 'node b', 'type' => 'concept',
+    ]);
+    $c = KnowledgeEntry::factory()->create([
+        'name' => 'Node C', 'name_lower' => 'node c', 'type' => 'concept',
+    ]);
+    $first = KnowledgeLink::factory()->create([
+        'from_entry_id' => $a->id,
+        'to_entry_id' => $b->id,
+        'predicate' => KnowledgePredicate::RelatedTo,
+    ]);
+    $second = KnowledgeLink::factory()->create([
+        'from_entry_id' => $b->id,
+        'to_entry_id' => $c->id,
+        'predicate' => KnowledgePredicate::RelatedTo,
+    ]);
+
+    foreach ([$first, $second] as $index => $link) {
+        for ($i = 0; $i < 25; $i++) {
+            KnowledgeObservation::factory()->create([
+                'link_id' => $link->id,
+                'entry_id' => $a->id,
+                'kind' => KnowledgeObservationKind::LinkAssert,
+                'payload' => ['note' => 'l'.$index.'n'.$i],
+            ]);
+        }
+    }
+
+    $links = collect($this->graph->constellation()['links'])->keyBy('id');
+
+    expect($links[$first->id]['observations'])->toHaveCount(KnowledgeGraph::OBSERVATION_LIMIT)
+        ->and($links[$second->id]['observations'])->toHaveCount(KnowledgeGraph::OBSERVATION_LIMIT)
+        ->and($links[$first->id]['observations'][0]['note'])->toBe('l0n24')
+        ->and($links[$second->id]['observations'][0]['note'])->toBe('l1n24')
+        ->and($links[$first->id]['observation_count'])->toBe(25)
+        ->and($links[$second->id]['observation_count'])->toBe(25);
 });
 
 it('caps constellation observation rows in sql per link', function () {

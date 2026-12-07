@@ -98,7 +98,7 @@
                             <p id="kg-link-latest-note" class="kg-provenance__note"></p>
                         </div>
                         <details id="kg-link-history" class="kg-history hidden">
-                            <summary>View history</summary>
+                            <summary id="kg-link-history-summary">View history</summary>
                             <ol id="kg-link-observations" class="kg-observations"></ol>
                         </details>
                     </section>

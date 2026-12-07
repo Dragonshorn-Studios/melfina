@@ -379,6 +379,7 @@ class KnowledgeApiController extends Controller
     private static function withObservations(array $payload, KnowledgeLink $link): array
     {
         $payload['observations'] = KnowledgeGraph::observationsForLink($link->id);
+        $payload['observation_count'] = KnowledgeGraph::observationCountForLink($link->id);
 
         return $payload;
     }

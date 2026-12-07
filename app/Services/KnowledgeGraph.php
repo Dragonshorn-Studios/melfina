@@ -497,15 +497,18 @@ class KnowledgeGraph
             }
         }
 
-        $observationsByLink = self::newestObservationsByLink(
-            array_values(array_unique(array_column($deduped, 'id'))),
-        );
+        $linkIds = array_values(array_unique(array_column($deduped, 'id')));
+        $observationsByLink = self::newestObservationsByLink($linkIds);
+        $countsByLink = self::observationCountsByLink($linkIds);
 
         foreach ($deduped as &$row) {
             $bucket = $observationsByLink->get($row['id'])
                 ?? $observationsByLink->get((string) $row['id'])
                 ?? collect();
             $row['observations'] = self::serializeObservations($bucket);
+            $row['observation_count'] = (int) ($countsByLink->get($row['id'])
+                ?? $countsByLink->get((string) $row['id'])
+                ?? 0);
         }
         unset($row);
 
@@ -557,6 +560,26 @@ class KnowledgeGraph
     }
 
     /**
+     * Total observation rows per link, including those omitted by the cap.
+     *
+     * @param  list<int>  $linkIds
+     * @return Collection<int|string, int>
+     */
+    public static function observationCountsByLink(array $linkIds): Collection
+    {
+        if ($linkIds === []) {
+            return collect();
+        }
+
+        return KnowledgeObservation::query()
+            ->whereIn('link_id', $linkIds)
+            ->selectRaw('link_id, COUNT(*) as aggregate')
+            ->groupBy('link_id')
+            ->pluck('aggregate', 'link_id')
+            ->map(fn ($count): int => (int) $count);
+    }
+
+    /**
      * Newest serialized observations for one edge, using the same SQL cap
      * as the constellation snapshot.
      *
@@ -570,6 +593,11 @@ class KnowledgeGraph
             ?? collect();
 
         return self::serializeObservations($bucket);
+    }
+
+    public static function observationCountForLink(int $linkId): int
+    {
+        return (int) (self::observationCountsByLink([$linkId])->first() ?? 0);
     }
 
     /**

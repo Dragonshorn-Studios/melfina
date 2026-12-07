@@ -94,7 +94,9 @@ it('keeps the markup the viewer reads in place', function () {
         'kg-zoom-in', 'kg-zoom-out', 'kg-fit',
         'kg-node-neighbors', 'kg-link-from', 'kg-link-to',
         'kg-link-observations', 'kg-link-evidence-empty',
-        'kg-link-metadata', 'kg-link-history',
+        'kg-link-metadata', 'kg-link-metadata-list', 'kg-link-metadata-nested',
+        'kg-link-latest', 'kg-link-latest-head', 'kg-link-latest-note',
+        'kg-link-history', 'kg-link-history-summary',
     ] as $id) {
         $response->assertSee('id="'.$id.'"', false);
     }
@@ -295,12 +297,14 @@ it('navigates the inspector by stable ids without rewriting untrusted text as ht
     $openEntity = $matches[0] ?? '';
     expect($openEntity)->toContain('this.numericId(id)')
         ->and($openEntity)->toContain('this.selectNode(node)')
+        ->and($openEntity)->toContain('this.focusNode(nodeId)')
         ->and($openEntity)->not->toContain('applyForceLayout');
 
     preg_match('/    openLinkById\(id\).*?\n    \},/s', $source, $matches);
     $openLink = $matches[0] ?? '';
     expect($openLink)->toContain('this.numericId(id)')
-        ->and($openLink)->toContain('this.selectLink(link)');
+        ->and($openLink)->toContain('this.selectLink(link)')
+        ->and($openLink)->not->toContain('this.loadData');
 
     preg_match('/    renderNeighborRow\(node, link\).*?\n    \},/s', $source, $matches);
     $row = $matches[0] ?? '';
@@ -337,10 +341,12 @@ it('navigates the inspector by stable ids without rewriting untrusted text as ht
     preg_match('/    async handleConfirmLinkSubmit\(e\).*?\n    \},/s', $source, $matches);
     $confirm = $matches[0] ?? '';
     expect($confirm)->toContain('link.observations = data.link.observations')
+        ->and($confirm)->toContain('link.observation_count')
         ->and($confirm)->toContain('this.showLink(link)');
 
     preg_match('/    async handlePermanentLinkSubmit\(e, isPermanent\).*?\n    \},/s', $source, $matches);
     $permanent = $matches[0] ?? '';
     expect($permanent)->toContain('link.observations = data.link.observations')
+        ->and($permanent)->toContain('link.observation_count')
         ->and($permanent)->toContain('this.showLink(link)');
 });

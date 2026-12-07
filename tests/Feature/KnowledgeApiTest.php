@@ -53,7 +53,7 @@ it('returns graph data with nodes and links', function () {
                 '*' => ['id', 'name', 'type', 'summary'],
             ],
             'links' => [
-                '*' => ['id', 'from', 'to', 'predicate', 'confidence', 'permanent', 'disputed', 'observations'],
+                '*' => ['id', 'from', 'to', 'predicate', 'confidence', 'permanent', 'disputed', 'observations', 'observation_count'],
             ],
         ])
         ->assertJsonCount(3, 'nodes');
@@ -694,6 +694,7 @@ it('caps observation payloads on link writes', function () {
     $confirmed = $this->actingAs($this->owner)
         ->postJson(route('api.knowledge.links.confirm', ['link' => $this->link->id]))
         ->assertOk()
+        ->assertJsonPath('link.observation_count', 26)
         ->json('link.observations');
 
     expect($confirmed)->toHaveCount(KnowledgeGraph::OBSERVATION_LIMIT)
