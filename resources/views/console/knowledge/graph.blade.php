@@ -69,16 +69,33 @@
                     </div>
                     <div>
                         <p id="kg-node-degree" class="font-mono text-[10px] tracking-[0.14em] text-steel"></p>
-                        <ul id="kg-node-neighbors" class="mt-2 space-y-1 font-mono text-xs text-steel"></ul>
+                        <ul id="kg-node-neighbors" class="kg-neighbors"></ul>
                     </div>
                 </div>
 
                 <div id="kg-inspect-link" class="hidden space-y-4">
                     <div>
                         <p class="kg-sidebar-label">LINK</p>
-                        <p id="kg-link-label" class="mt-2 font-mono text-xs text-cream"></p>
-                        <p id="kg-link-meta" class="mt-1 font-mono text-xs text-steel"></p>
+                        <div class="kg-link-ends">
+                            <div class="kg-link-end">
+                                <span class="kg-sidebar-label">From</span>
+                                <button type="button" id="kg-link-from" class="kg-ref" data-kg-nav="entity" disabled></button>
+                            </div>
+                            <p id="kg-link-label" class="kg-link-predicate"></p>
+                            <div class="kg-link-end">
+                                <span class="kg-sidebar-label">To</span>
+                                <button type="button" id="kg-link-to" class="kg-ref" data-kg-nav="entity" disabled></button>
+                            </div>
+                        </div>
+                        <p id="kg-link-meta" class="mt-2 font-mono text-xs text-steel"></p>
                     </div>
+
+                    <section id="kg-link-evidence" class="kg-evidence" aria-label="Relationship observations">
+                        <p class="kg-sidebar-label">Observations</p>
+                        <p id="kg-link-evidence-hint" class="kg-evidence-hint hidden">Each row is a recorded event, not a merged current value.</p>
+                        <p id="kg-link-evidence-empty" class="kg-evidence-empty">No observation metadata on this link.</p>
+                        <ol id="kg-link-observations" class="kg-observations"></ol>
+                    </section>
 
                     <form id="kg-fix-form" method="POST" action="{{ route('api.knowledge.links.update', ['link' => 0]) }}" class="space-y-2" data-ajax="true">
                         @csrf

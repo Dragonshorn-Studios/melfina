@@ -8,6 +8,7 @@ use App\Models\KnowledgeEntry;
 use App\Models\KnowledgeEntryRedirect;
 use App\Models\KnowledgeIdentityStatus;
 use App\Models\KnowledgeLink;
+use App\Models\KnowledgeObservation;
 use App\Models\KnowledgeObservationKind;
 use App\Models\KnowledgePredicate;
 use App\Models\User;
@@ -236,13 +237,14 @@ class KnowledgeApiController extends Controller
     public function confirmLink(KnowledgeLink $link, KnowledgeGraph $graph): JsonResponse
     {
         $graph->confirm($link);
+        $fresh = $link->fresh();
 
         return response()->json([
             'message' => 'Link confirmed.',
-            'link' => [
-                'id' => $link->id,
-                'confidence' => $link->fresh()->confidence,
-            ],
+            'link' => self::withObservations([
+                'id' => $fresh->id,
+                'confidence' => $fresh->confidence,
+            ], $fresh),
         ]);
     }
 
@@ -257,11 +259,11 @@ class KnowledgeApiController extends Controller
 
         return response()->json([
             'message' => $lock ? 'Link marked permanent.' : 'Permanent lock lifted.',
-            'link' => [
+            'link' => self::withObservations([
                 'id' => $link->id,
                 'permanent' => $link->permanent,
                 'confidence' => $link->confidence,
-            ],
+            ], $link),
         ]);
     }
 
@@ -365,6 +367,27 @@ class KnowledgeApiController extends Controller
         if ($withStatus) {
             $payload['status'] = $link->status->value;
         }
+
+        return self::withObservations($payload, $link);
+    }
+
+    /**
+     * Newest observations for an edge the inspector is already looking at.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    private static function withObservations(array $payload, KnowledgeLink $link): array
+    {
+        $observations = $link->observations()
+            ->orderByDesc('id')
+            ->limit(KnowledgeGraph::OBSERVATION_LIMIT)
+            ->get();
+
+        $payload['observations'] = $observations
+            ->map(fn (KnowledgeObservation $observation) => KnowledgeGraph::serializeObservation($observation))
+            ->values()
+            ->all();
 
         return $payload;
     }

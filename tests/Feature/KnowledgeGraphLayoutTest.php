@@ -2,6 +2,9 @@
 
 use App\Models\KnowledgeAuthorKind;
 use App\Models\KnowledgeEntry;
+use App\Models\KnowledgeLink;
+use App\Models\KnowledgeObservation;
+use App\Models\KnowledgeObservationKind;
 use App\Models\KnowledgePredicate;
 use App\Models\User;
 use App\Services\KnowledgeGraph;
@@ -134,4 +137,82 @@ it('returns full constellation when no focus specified', function () {
     expect($nodeNames)->toContain('Node A')
         ->toContain('Node B')
         ->toContain('Node C');
+});
+
+it('attaches observation metadata to constellation links', function () {
+    KnowledgeEntry::factory()->create([
+        'name' => 'Yukine', 'name_lower' => 'yukine', 'type' => 'project',
+    ]);
+    KnowledgeEntry::factory()->create([
+        'name' => 'Botbox', 'name_lower' => 'botbox', 'type' => 'service',
+    ]);
+
+    $this->graph->connect(
+        author: 'grokbot',
+        authorKind: KnowledgeAuthorKind::Agent,
+        from: 'Yukine',
+        to: 'Botbox',
+        predicate: KnowledgePredicate::RelatedTo,
+        note: 'Married in the wiki',
+        data: ['relationship' => 'spouse'],
+        source: 'wiki/people.md',
+    );
+
+    $constellation = $this->graph->constellation();
+    $observations = $constellation['links'][0]['observations'];
+
+    expect($constellation['links'])->toHaveCount(1)
+        ->and($observations)->toHaveCount(1)
+        ->and($observations[0]['kind'])->toBe('link_assert')
+        ->and($observations[0]['author'])->toBe('grokbot')
+        ->and($observations[0]['note'])->toBe('Married in the wiki')
+        ->and($observations[0]['source'])->toBe('wiki/people.md')
+        ->and($observations[0]['data'])->toBe(['relationship' => 'spouse']);
+});
+
+it('keeps constellation links usable when they have no observations', function () {
+    $from = KnowledgeEntry::factory()->create([
+        'name' => 'Node A', 'name_lower' => 'node a', 'type' => 'concept',
+    ]);
+    $to = KnowledgeEntry::factory()->create([
+        'name' => 'Node B', 'name_lower' => 'node b', 'type' => 'concept',
+    ]);
+    KnowledgeLink::factory()->create([
+        'from_entry_id' => $from->id,
+        'to_entry_id' => $to->id,
+        'predicate' => KnowledgePredicate::RelatedTo,
+    ]);
+
+    $constellation = $this->graph->constellation();
+
+    expect($constellation['links'])->toHaveCount(1)
+        ->and($constellation['links'][0]['observations'])->toBe([]);
+});
+
+it('caps constellation observations per link at the newest rows', function () {
+    $from = KnowledgeEntry::factory()->create([
+        'name' => 'Node A', 'name_lower' => 'node a', 'type' => 'concept',
+    ]);
+    $to = KnowledgeEntry::factory()->create([
+        'name' => 'Node B', 'name_lower' => 'node b', 'type' => 'concept',
+    ]);
+    $link = KnowledgeLink::factory()->create([
+        'from_entry_id' => $from->id,
+        'to_entry_id' => $to->id,
+        'predicate' => KnowledgePredicate::RelatedTo,
+    ]);
+
+    for ($i = 0; $i < 25; $i++) {
+        KnowledgeObservation::factory()->create([
+            'link_id' => $link->id,
+            'entry_id' => $from->id,
+            'kind' => KnowledgeObservationKind::LinkAssert,
+            'payload' => ['note' => 'n'.$i],
+        ]);
+    }
+
+    $observations = $this->graph->constellation()['links'][0]['observations'];
+
+    expect($observations)->toHaveCount(KnowledgeGraph::OBSERVATION_LIMIT)
+        ->and($observations[0]['note'])->toBe('n24');
 });

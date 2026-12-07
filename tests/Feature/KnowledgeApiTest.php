@@ -51,7 +51,7 @@ it('returns graph data with nodes and links', function () {
                 '*' => ['id', 'name', 'type', 'summary'],
             ],
             'links' => [
-                '*' => ['id', 'from', 'to', 'predicate', 'confidence', 'permanent', 'disputed'],
+                '*' => ['id', 'from', 'to', 'predicate', 'confidence', 'permanent', 'disputed', 'observations'],
             ],
         ])
         ->assertJsonCount(3, 'nodes');
@@ -634,4 +634,39 @@ it('maps related names onto related_to links', function () {
         ->where('from_entry_id', $bridge->id)
         ->where('predicate', KnowledgePredicate::RelatedTo->value)
         ->count())->toBe(2);
+});
+
+it('includes observation metadata on graph links', function () {
+    app(KnowledgeGraph::class)->connect(
+        author: 'grokbot',
+        authorKind: KnowledgeAuthorKind::Agent,
+        from: 'Yukine',
+        to: 'Botbox',
+        predicate: KnowledgePredicate::RunsOn,
+        note: 'Married in the wiki',
+        data: ['relationship' => 'spouse'],
+        source: 'wiki/people.md',
+    );
+
+    $this->actingAs($this->owner)
+        ->getJson(route('api.knowledge.graph'))
+        ->assertOk()
+        ->assertJsonPath('links.0.observations.0.note', 'Married in the wiki')
+        ->assertJsonPath('links.0.observations.0.source', 'wiki/people.md')
+        ->assertJsonPath('links.0.observations.0.data.relationship', 'spouse');
+});
+
+it('includes an empty observations list when a graph link has none', function () {
+    $this->actingAs($this->owner)
+        ->getJson(route('api.knowledge.graph'))
+        ->assertOk()
+        ->assertJsonPath('links.0.observations', []);
+});
+
+it('returns observations after confirming a link', function () {
+    $this->actingAs($this->owner)
+        ->postJson(route('api.knowledge.links.confirm', ['link' => $this->link->id]))
+        ->assertOk()
+        ->assertJsonPath('link.observations.0.kind', 'owner_confirm')
+        ->assertJsonPath('link.observations.0.author', 'owner');
 });

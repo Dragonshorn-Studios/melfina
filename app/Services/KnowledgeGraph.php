@@ -38,6 +38,12 @@ class KnowledgeGraph
 
     public const CONFIDENCE_MAX = 990;
 
+    /**
+     * Newest observations kept on each constellation edge. The inspector
+     * browses history; it does not need the full log on first paint.
+     */
+    public const OBSERVATION_LIMIT = 20;
+
     public function __construct(private KnowledgeIdentityResolver $resolver) {}
 
     /**
@@ -57,6 +63,70 @@ class KnowledgeGraph
         $id = (int) $value;
 
         return $id > 0 ? $id : null;
+    }
+
+    /**
+     * Owner-console shape of one observation. `note`/`data`/`event` are
+     * lifted from payload for the key/value view; the rest of payload
+     * stays nested so conflicting historical rows are not merged.
+     *
+     * @return array{
+     *     id: int,
+     *     kind: string,
+     *     author: string,
+     *     author_kind: string,
+     *     source: string|null,
+     *     note: string|null,
+     *     event: string|null,
+     *     data: array<string, mixed>|list<mixed>,
+     *     payload: array<string, mixed>,
+     *     occurred_at: string|null,
+     *     created_at: string|null
+     * }
+     */
+    public static function serializeObservation(KnowledgeObservation $observation): array
+    {
+        $payload = is_array($observation->payload) ? $observation->payload : [];
+        $note = $payload['note'] ?? null;
+        $event = $payload['event'] ?? null;
+        $data = $payload['data'] ?? [];
+
+        if (! is_array($data)) {
+            $data = ['value' => $data];
+        }
+
+        return [
+            'id' => $observation->id,
+            'kind' => $observation->kind->value,
+            'author' => $observation->author,
+            'author_kind' => $observation->author_kind->value,
+            'source' => $observation->source,
+            'note' => is_string($note) && $note !== '' ? $note : null,
+            'event' => is_string($event) && $event !== '' ? $event : null,
+            'data' => $data,
+            'payload' => $payload,
+            'occurred_at' => $observation->occurred_at?->toIso8601String(),
+            'created_at' => $observation->created_at?->toIso8601String(),
+        ];
+    }
+
+    /**
+     * @param  iterable<int, KnowledgeObservation>  $observations
+     * @return list<array<string, mixed>>
+     */
+    public static function serializeObservations(iterable $observations): array
+    {
+        $out = [];
+
+        foreach ($observations as $observation) {
+            if (count($out) >= self::OBSERVATION_LIMIT) {
+                break;
+            }
+
+            $out[] = self::serializeObservation($observation);
+        }
+
+        return $out;
     }
 
     /**
@@ -426,6 +496,21 @@ class KnowledgeGraph
                 ];
             }
         }
+
+        $linkIds = array_values(array_unique(array_column($deduped, 'id')));
+        $observationsByLink = KnowledgeObservation::query()
+            ->whereIn('link_id', $linkIds === [] ? [0] : $linkIds)
+            ->orderByDesc('id')
+            ->get()
+            ->groupBy('link_id');
+
+        foreach ($deduped as &$row) {
+            $bucket = $observationsByLink->get($row['id'])
+                ?? $observationsByLink->get((string) $row['id'])
+                ?? collect();
+            $row['observations'] = self::serializeObservations($bucket);
+        }
+        unset($row);
 
         return [
             'nodes' => $entries->map(fn (KnowledgeEntry $e) => [
