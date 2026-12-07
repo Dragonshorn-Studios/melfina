@@ -531,8 +531,252 @@ pre {
 #kg-inspect-node.hidden,
 #kg-inspect-link.hidden,
 #kg-permanent-form.hidden,
-#kg-unpermanent-form.hidden {
+#kg-unpermanent-form.hidden,
+#kg-link-evidence-empty.hidden,
+#kg-link-metadata.hidden,
+#kg-link-latest.hidden,
+#kg-link-history.hidden {
     display: none;
+}
+
+.kg-entity-title {
+    color: var(--color-cream);
+    font-size: 22px;
+    font-weight: 600;
+    line-height: 1.2;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+
+.kg-inspector-section {
+    border-top: 1px solid var(--color-border);
+    display: grid;
+    gap: 10px;
+    padding-top: 14px;
+}
+
+.kg-neighbors {
+    display: grid;
+    gap: 2px;
+    max-height: 220px;
+    overflow-y: auto;
+}
+
+.kg-neighbor {
+    align-items: center;
+    display: grid;
+    gap: 8px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    min-width: 0;
+    padding: 5px 0;
+}
+
+.kg-neighbor__line {
+    align-items: baseline;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    min-width: 0;
+}
+
+.kg-neighbor__path,
+.kg-link-predicate {
+    color: var(--color-steel);
+    font-size: 14px;
+}
+
+.kg-ref {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    color: var(--color-amber);
+    cursor: pointer;
+    font-family: var(--font-ui);
+    font-size: 14px;
+    min-width: 0;
+    overflow: hidden;
+    padding: 0;
+    text-align: left;
+    text-decoration: underline;
+    text-decoration-color: var(--color-amber);
+    text-overflow: ellipsis;
+    text-underline-offset: 3px;
+    white-space: nowrap;
+}
+
+.kg-ref:hover,
+.kg-ref:focus-visible {
+    color: var(--color-cream);
+    outline: none;
+    text-decoration-color: var(--color-cream);
+}
+
+.kg-ref:disabled {
+    color: var(--color-steel);
+    cursor: default;
+    text-decoration: none;
+}
+
+.kg-neighbor__edge {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: var(--radius-console);
+    color: var(--color-steel);
+    cursor: pointer;
+    font-size: 13px;
+    line-height: 1;
+    padding: 4px 6px;
+}
+
+.kg-neighbor__edge:hover,
+.kg-neighbor__edge:focus-visible {
+    border-color: var(--color-border);
+    color: var(--color-amber);
+    outline: none;
+}
+
+.kg-link-sentence {
+    align-items: baseline;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 8px;
+}
+
+.kg-link-meta {
+    color: var(--color-steel);
+    font-size: 13px;
+    margin-top: 8px;
+}
+
+.kg-kv {
+    display: grid;
+    gap: 6px 16px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    margin: 0;
+}
+
+.kg-kv dt {
+    color: var(--color-steel);
+    font-size: 14px;
+}
+
+.kg-kv dd {
+    color: var(--color-cream);
+    font-size: 14px;
+    margin: 0;
+    text-align: right;
+}
+
+.kg-kv-nested {
+    display: grid;
+    gap: 8px;
+}
+
+.kg-evidence-empty {
+    color: var(--color-steel);
+    font-size: 13px;
+    line-height: 1.4;
+}
+
+.kg-provenance {
+    display: grid;
+    gap: 4px;
+}
+
+.kg-provenance__head {
+    color: var(--color-cream);
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.kg-provenance__note {
+    color: var(--color-cream);
+    font-size: 14px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+}
+
+.kg-history summary {
+    align-items: center;
+    color: var(--color-amber);
+    cursor: pointer;
+    display: flex;
+    font-size: 14px;
+    justify-content: space-between;
+    list-style: none;
+}
+
+.kg-history summary::after {
+    color: var(--color-steel);
+    content: '▾';
+    font-size: 12px;
+}
+
+.kg-history summary::-webkit-details-marker {
+    display: none;
+}
+
+.kg-history summary:hover,
+.kg-history summary:focus-visible {
+    color: var(--color-cream);
+    outline: none;
+}
+
+.kg-observations {
+    display: grid;
+    gap: 12px;
+    margin-top: 10px;
+    max-height: 220px;
+    overflow-y: auto;
+}
+
+.kg-observation {
+    display: grid;
+    gap: 4px;
+}
+
+.kg-observation__head {
+    color: var(--color-cream);
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.kg-observation__meta {
+    display: grid;
+    gap: 2px;
+    margin: 0;
+}
+
+.kg-observation__meta dt,
+.kg-observation__meta dd {
+    color: var(--color-steel);
+    font-size: 13px;
+    margin: 0;
+}
+
+.kg-json summary {
+    color: var(--color-steel);
+    cursor: pointer;
+    font-size: 13px;
+}
+
+.kg-json summary:hover,
+.kg-json summary:focus-visible {
+    color: var(--color-amber);
+    outline: none;
+}
+
+.kg-json pre {
+    color: var(--color-cream);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    margin: 6px 0 0;
+    max-height: 160px;
+    overflow: auto;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
 }
 
 .kg-entities {

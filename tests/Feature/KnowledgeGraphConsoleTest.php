@@ -92,6 +92,11 @@ it('keeps the markup the viewer reads in place', function () {
         'kg-inspect-empty', 'kg-inspect-node', 'kg-inspect-link',
         'kg-node-edit', 'kg-entity-list', 'kg-entity-count', 'kg-search-count',
         'kg-zoom-in', 'kg-zoom-out', 'kg-fit',
+        'kg-node-neighbors', 'kg-link-from', 'kg-link-to',
+        'kg-link-observations', 'kg-link-evidence-empty',
+        'kg-link-metadata', 'kg-link-metadata-list', 'kg-link-metadata-nested',
+        'kg-link-latest', 'kg-link-latest-head', 'kg-link-latest-note',
+        'kg-link-history', 'kg-link-history-summary',
     ] as $id) {
         $response->assertSee('id="'.$id.'"', false);
     }
@@ -211,4 +216,174 @@ it('ignores a non-numeric or unknown link query on the graph page', function () 
     expect($unknown->getAttribute('data-link'))->toBe('')
         ->and($link->exists)->toBeTrue()
         ->and(KnowledgeEntry::query()->find($this->yukine->id))->not->toBeNull();
+});
+
+function graphSnapshot(string $html): array
+{
+    $dom = new DOMDocument;
+    @$dom->loadHTML($html);
+    $data = $dom->getElementById('kg-data');
+
+    expect($data)->not->toBeNull();
+
+    $snapshot = json_decode($data->textContent, true);
+
+    expect($snapshot)->toBeArray();
+
+    return $snapshot;
+}
+
+it('embeds observation metadata on snapshot links', function () {
+    $this->graph->connect(
+        author: 'grokbot',
+        authorKind: KnowledgeAuthorKind::Agent,
+        from: 'Yukine',
+        to: 'Botbox',
+        predicate: KnowledgePredicate::RelatedTo,
+        note: 'Married in the wiki',
+        data: ['relationship' => 'spouse'],
+        source: 'wiki/people.md',
+    );
+
+    $snapshot = graphSnapshot(
+        $this->actingAs($this->owner)
+            ->get(route('console.knowledge.graph'))
+            ->assertOk()
+            ->getContent(),
+    );
+
+    expect($snapshot['links'][0]['observations'][0]['note'])->toBe('Married in the wiki')
+        ->and($snapshot['links'][0]['observations'][0]['source'])->toBe('wiki/people.md')
+        ->and($snapshot['links'][0]['observations'][0]['data'])->toBe(['relationship' => 'spouse']);
+});
+
+it('embeds an empty observations list when a snapshot link has none', function () {
+    KnowledgeLink::factory()->create([
+        'from_entry_id' => $this->yukine->id,
+        'to_entry_id' => $this->botbox->id,
+        'predicate' => KnowledgePredicate::RelatedTo,
+    ]);
+
+    $snapshot = graphSnapshot(
+        $this->actingAs($this->owner)
+            ->get(route('console.knowledge.graph'))
+            ->assertOk()
+            ->getContent(),
+    );
+
+    expect($snapshot['links'][0]['observations'])->toBe([]);
+});
+
+it('keeps navigation controls out of the mutation forms', function () {
+    $html = $this->actingAs($this->owner)
+        ->get(route('console.knowledge.graph'))
+        ->assertOk()
+        ->getContent();
+
+    $dom = new DOMDocument;
+    @$dom->loadHTML($html);
+    $xpath = new DOMXPath($dom);
+
+    expect($xpath->query('//button[@id="kg-link-from" and @type="button"]')->length)->toBe(1)
+        ->and($xpath->query('//button[@id="kg-link-to" and @type="button"]')->length)->toBe(1)
+        ->and($xpath->query('//form[@id="kg-fix-form"]//*[@id="kg-link-from"]')->length)->toBe(0)
+        ->and($xpath->query('//form[@id="kg-fix-form"]//*[@id="kg-link-to"]')->length)->toBe(0);
+});
+
+it('navigates the inspector by stable ids without rewriting untrusted text as html', function () {
+    $source = file_get_contents(resource_path('js/knowledge-graph.js'));
+
+    preg_match('/    async init\(rootElement\).*?\n    \},/s', $source, $matches);
+    $init = $matches[0] ?? '';
+    expect($init)->toContain('this.parseInitialData()')
+        ->and($init)->toContain('this.state.snapshotLoaded')
+        ->and($init)->toContain('this.finishInitialView()')
+        ->and($init)->toContain('this.loadData(this.state.focusId)');
+
+    preg_match('/    parseInitialData\(\).*?\n    \},/s', $source, $matches);
+    $parse = $matches[0] ?? '';
+    expect($parse)->toContain('this.toLink(link)')
+        ->and($parse)->toContain('this.state.snapshotLoaded = true');
+
+    preg_match('/    async loadData\(focusId = null\).*?\n    \},/s', $source, $matches);
+    $load = $matches[0] ?? '';
+    expect($load)->toContain('this.toLink(link)')
+        ->and($load)->toContain('this.finishInitialView()');
+
+    preg_match('/    toLink\(dataLink\).*?\n    \},/s', $source, $matches);
+    $toLink = $matches[0] ?? '';
+    expect($toLink)->toContain('Array.isArray(dataLink.observations)')
+        ->and($toLink)->toContain('dataLink.observation_count')
+        ->and($toLink)->toContain('dataLink.observations.length');
+
+    preg_match('/    openEntityById\(id\).*?\n    \},/s', $source, $matches);
+    $openEntity = $matches[0] ?? '';
+    expect($openEntity)->toContain('this.numericId(id)')
+        ->and($openEntity)->toContain('this.selectNode(node)')
+        ->and($openEntity)->toContain('this.focusNode(nodeId)')
+        ->and($openEntity)->not->toContain('applyForceLayout');
+
+    preg_match('/    openLinkById\(id\).*?\n    \},/s', $source, $matches);
+    $openLink = $matches[0] ?? '';
+    expect($openLink)->toContain('this.numericId(id)')
+        ->and($openLink)->toContain('this.selectLink(link)')
+        ->and($openLink)->not->toContain('this.loadData');
+
+    preg_match('/    renderNeighborRow\(node, link\).*?\n    \},/s', $source, $matches);
+    $row = $matches[0] ?? '';
+    expect($row)->toContain("type = 'button'")
+        ->and($row)->toContain('dataset.linkId')
+        ->and($row)->toContain('dataset.entityId')
+        ->and($row)->toContain('textContent')
+        ->and($row)->toContain('→ ${link.predicate} →')
+        ->and($row)->toContain("'↗'")
+        ->and($row)->not->toContain("outgoing ? 'out' : 'in'")
+        ->and($row)->not->toContain('innerHTML');
+
+    preg_match('/    bindEndpointButton\(button, entityId, name\).*?\n    \},/s', $source, $matches);
+    $bind = $matches[0] ?? '';
+    expect($bind)->toContain('this.numericId(entityId)')
+        ->and($bind)->toContain('dataset.entityId')
+        ->and($bind)->toContain('textContent');
+
+    preg_match('/    renderObservation\(observation\).*?\n    \},/s', $source, $matches);
+    $observation = $matches[0] ?? '';
+    expect($observation)->toContain('textContent')
+        ->and($observation)->not->toContain('innerHTML');
+
+    preg_match('/    renderJsonBlock\(label, value\).*?\n    \},/s', $source, $matches);
+    $json = $matches[0] ?? '';
+    expect($json)->toContain('pre.textContent')
+        ->and($json)->not->toContain('innerHTML');
+
+    preg_match('/    renderObservations\(link\).*?\n    \},/s', $source, $matches);
+    $renderObservations = $matches[0] ?? '';
+    expect($renderObservations)->toContain("empty.classList.toggle('hidden', observations.length > 0)")
+        ->and($renderObservations)->toContain("history.classList.toggle('hidden', observations.length === 0)")
+        ->and($renderObservations)->toContain('history.open = false')
+        ->and($renderObservations)->toContain('View history · ${shown} of ${total}')
+        ->and($renderObservations)->toContain('this.renderMetadata(latest?.data)')
+        ->and($renderObservations)->toContain('list.replaceChildren()');
+
+    preg_match('/    renderMetadata\(data\).*?\n    \},/s', $source, $matches);
+    $metadata = $matches[0] ?? '';
+    expect($metadata)->toContain('textContent')
+        ->and($metadata)->not->toContain('innerHTML')
+        ->and($metadata)->toContain("typeof value === 'object'")
+        ->and($metadata)->toContain('complex.push')
+        ->and($metadata)->toContain('scalars.push')
+        ->and($metadata)->toContain('this.renderJsonBlock(key, value)')
+        ->and($metadata)->toContain('dd.textContent = String(value)');
+
+    preg_match('/    async handleConfirmLinkSubmit\(e\).*?\n    \},/s', $source, $matches);
+    $confirm = $matches[0] ?? '';
+    expect($confirm)->toContain('link.observations = data.link.observations')
+        ->and($confirm)->toContain('link.observation_count')
+        ->and($confirm)->toContain('this.showLink(link)');
+
+    preg_match('/    async handlePermanentLinkSubmit\(e, isPermanent\).*?\n    \},/s', $source, $matches);
+    $permanent = $matches[0] ?? '';
+    expect($permanent)->toContain('link.observations = data.link.observations')
+        ->and($permanent)->toContain('link.observation_count')
+        ->and($permanent)->toContain('this.showLink(link)');
 });

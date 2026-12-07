@@ -219,7 +219,9 @@ it('returns a neighborhood with inverse predicate names on incoming hops', funct
     $fromYukine = $this->graph->neighborhood($this->yukine->fresh());
     expect($fromYukine['outgoing'])->toHaveCount(1)
         ->and($fromYukine['outgoing'][0]['predicate'])->toBe('runs_on')
-        ->and($fromYukine['outgoing'][0]['name'])->toBe('Botbox');
+        ->and($fromYukine['outgoing'][0]['name'])->toBe('Botbox')
+        ->and($fromYukine['outgoing'][0]['observation_count'])->toBe(1)
+        ->and($fromYukine['outgoing'][0])->not->toHaveKey('observations');
 
     $fromBotbox = $this->graph->neighborhood($this->botbox->fresh());
     expect($fromBotbox['incoming'])->toHaveCount(1)

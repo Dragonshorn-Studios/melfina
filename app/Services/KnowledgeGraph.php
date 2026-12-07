@@ -38,6 +38,12 @@ class KnowledgeGraph
 
     public const CONFIDENCE_MAX = 990;
 
+    /**
+     * Newest observations kept on each constellation edge. The inspector
+     * browses history; it does not need the full log on first paint.
+     */
+    public const OBSERVATION_LIMIT = 20;
+
     public function __construct(private KnowledgeIdentityResolver $resolver) {}
 
     /**
@@ -57,6 +63,70 @@ class KnowledgeGraph
         $id = (int) $value;
 
         return $id > 0 ? $id : null;
+    }
+
+    /**
+     * Owner-console shape of one observation. `note`/`data`/`event` are
+     * lifted from payload for the key/value view; the rest of payload
+     * stays nested so conflicting historical rows are not merged.
+     *
+     * @return array{
+     *     id: int,
+     *     kind: string,
+     *     author: string,
+     *     author_kind: string,
+     *     source: string|null,
+     *     note: string|null,
+     *     event: string|null,
+     *     data: array<string, mixed>|list<mixed>,
+     *     payload: array<string, mixed>,
+     *     occurred_at: string|null,
+     *     created_at: string|null
+     * }
+     */
+    public static function serializeObservation(KnowledgeObservation $observation): array
+    {
+        $payload = is_array($observation->payload) ? $observation->payload : [];
+        $note = $payload['note'] ?? null;
+        $event = $payload['event'] ?? null;
+        $data = $payload['data'] ?? [];
+
+        if (! is_array($data)) {
+            $data = ['value' => $data];
+        }
+
+        return [
+            'id' => $observation->id,
+            'kind' => $observation->kind->value,
+            'author' => $observation->author,
+            'author_kind' => $observation->author_kind->value,
+            'source' => $observation->source,
+            'note' => is_string($note) && $note !== '' ? $note : null,
+            'event' => is_string($event) && $event !== '' ? $event : null,
+            'data' => $data,
+            'payload' => $payload,
+            'occurred_at' => $observation->occurred_at?->toIso8601String(),
+            'created_at' => $observation->created_at?->toIso8601String(),
+        ];
+    }
+
+    /**
+     * @param  iterable<int, KnowledgeObservation>  $observations
+     * @return list<array<string, mixed>>
+     */
+    public static function serializeObservations(iterable $observations): array
+    {
+        $out = [];
+
+        foreach ($observations as $observation) {
+            if (count($out) >= self::OBSERVATION_LIMIT) {
+                break;
+            }
+
+            $out[] = self::serializeObservation($observation);
+        }
+
+        return $out;
     }
 
     /**
@@ -427,6 +497,21 @@ class KnowledgeGraph
             }
         }
 
+        $linkIds = array_values(array_unique(array_column($deduped, 'id')));
+        $observationsByLink = self::newestObservationsByLink($linkIds);
+        $countsByLink = self::observationCountsByLink($linkIds);
+
+        foreach ($deduped as &$row) {
+            $bucket = $observationsByLink->get($row['id'])
+                ?? $observationsByLink->get((string) $row['id'])
+                ?? collect();
+            $row['observations'] = self::serializeObservations($bucket);
+            $row['observation_count'] = (int) ($countsByLink->get($row['id'])
+                ?? $countsByLink->get((string) $row['id'])
+                ?? 0);
+        }
+        unset($row);
+
         return [
             'nodes' => $entries->map(fn (KnowledgeEntry $e) => [
                 'id' => $e->id,
@@ -436,6 +521,83 @@ class KnowledgeGraph
             ])->values()->all(),
             'links' => array_values($deduped),
         ];
+    }
+
+    /**
+     * Newest observations for visible edges, capped per link in SQL so the
+     * append-only log is not fully hydrated on first paint.
+     *
+     * @param  list<int>  $linkIds
+     * @return Collection<int|string, Collection<int, KnowledgeObservation>>
+     */
+    public static function newestObservationsByLink(array $linkIds): Collection
+    {
+        if ($linkIds === []) {
+            return collect();
+        }
+
+        $rankedIds = DB::query()
+            ->fromSub(
+                KnowledgeObservation::query()
+                    ->select('id')
+                    ->selectRaw('ROW_NUMBER() OVER (PARTITION BY link_id ORDER BY id DESC) as observation_rank')
+                    ->whereIn('link_id', $linkIds)
+                    ->toBase(),
+                'ranked_observations',
+            )
+            ->where('observation_rank', '<=', self::OBSERVATION_LIMIT)
+            ->pluck('id');
+
+        if ($rankedIds->isEmpty()) {
+            return collect();
+        }
+
+        return KnowledgeObservation::query()
+            ->whereIn('id', $rankedIds)
+            ->orderByDesc('id')
+            ->get()
+            ->groupBy('link_id');
+    }
+
+    /**
+     * Total observation rows per link, including those omitted by the cap.
+     *
+     * @param  list<int>  $linkIds
+     * @return Collection<int|string, int>
+     */
+    public static function observationCountsByLink(array $linkIds): Collection
+    {
+        if ($linkIds === []) {
+            return collect();
+        }
+
+        return KnowledgeObservation::query()
+            ->whereIn('link_id', $linkIds)
+            ->selectRaw('link_id, COUNT(*) as aggregate')
+            ->groupBy('link_id')
+            ->pluck('aggregate', 'link_id')
+            ->map(fn ($count): int => (int) $count);
+    }
+
+    /**
+     * Newest serialized observations for one edge, using the same SQL cap
+     * as the constellation snapshot.
+     *
+     * @return list<array<string, mixed>>
+     */
+    public static function observationsForLink(int $linkId): array
+    {
+        $byLink = self::newestObservationsByLink([$linkId]);
+        $bucket = $byLink->get($linkId)
+            ?? $byLink->get((string) $linkId)
+            ?? collect();
+
+        return self::serializeObservations($bucket);
+    }
+
+    public static function observationCountForLink(int $linkId): int
+    {
+        return (int) (self::observationCountsByLink([$linkId])->first() ?? 0);
     }
 
     /**
@@ -782,7 +944,7 @@ class KnowledgeGraph
                     $best = $row['hop'];
                 }
             }
-            $best['observations'] = KnowledgeObservation::query()
+            $best['observation_count'] = KnowledgeObservation::query()
                 ->whereIn('link_id', $linkIds)
                 ->count();
             $out[] = $best;
@@ -816,7 +978,9 @@ class KnowledgeGraph
             'disputed' => $link->disputed,
             'permanent' => $link->permanent,
             'status' => $link->status->value,
-            'observations' => $link->observation_count,
+            // Lookup hops keep a count. Constellation links attach the
+            // serialized observation list on `observations` instead.
+            'observation_count' => $link->observation_count,
         ];
     }
 

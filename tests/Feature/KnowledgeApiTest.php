@@ -6,6 +6,8 @@ use App\Models\KnowledgeEntryRedirect;
 use App\Models\KnowledgeIdentifier;
 use App\Models\KnowledgeLink;
 use App\Models\KnowledgeLinkStatus;
+use App\Models\KnowledgeObservation;
+use App\Models\KnowledgeObservationKind;
 use App\Models\KnowledgePredicate;
 use App\Models\User;
 use App\Services\KnowledgeGraph;
@@ -51,7 +53,7 @@ it('returns graph data with nodes and links', function () {
                 '*' => ['id', 'name', 'type', 'summary'],
             ],
             'links' => [
-                '*' => ['id', 'from', 'to', 'predicate', 'confidence', 'permanent', 'disputed'],
+                '*' => ['id', 'from', 'to', 'predicate', 'confidence', 'permanent', 'disputed', 'observations', 'observation_count'],
             ],
         ])
         ->assertJsonCount(3, 'nodes');
@@ -134,9 +136,11 @@ it('creates a new knowledge link via API', function () {
         ])
         ->assertCreated()
         ->assertJsonStructure([
-            'link' => ['id', 'from', 'to', 'predicate', 'confidence'],
+            'link' => ['id', 'from', 'to', 'predicate', 'confidence', 'observations'],
             'message',
-        ]);
+        ])
+        ->assertJsonPath('link.observations.0.kind', 'link_assert')
+        ->assertJsonPath('link.observations.0.author', 'owner');
 
     // Verify it was created
     $this->assertDatabaseHas('knowledge_links', [
@@ -429,7 +433,9 @@ it('locks and unlocks a link', function () {
             'permanent' => true,
         ])
         ->assertOk()
-        ->assertJsonPath('link.permanent', true);
+        ->assertJsonPath('link.permanent', true)
+        ->assertJsonPath('link.observations.0.kind', 'owner_permanent')
+        ->assertJsonPath('link.observations.0.author', 'owner');
 
     expect($this->link->fresh()->permanent)->toBeTrue();
 
@@ -438,7 +444,9 @@ it('locks and unlocks a link', function () {
             'permanent' => false,
         ])
         ->assertOk()
-        ->assertJsonPath('link.permanent', false);
+        ->assertJsonPath('link.permanent', false)
+        ->assertJsonPath('link.observations.0.kind', 'owner_unpermanent')
+        ->assertJsonPath('link.observations.0.author', 'owner');
 
     expect($this->link->fresh()->permanent)->toBeFalse();
 });
@@ -506,7 +514,9 @@ it('reports the real state after fixing a link', function () {
         ])
         ->assertOk()
         ->assertJsonPath('link.from', 'Melfina')
-        ->assertJsonPath('link.to', 'Botbox');
+        ->assertJsonPath('link.to', 'Botbox')
+        ->assertJsonPath('link.observations.0.kind', 'link_fix')
+        ->assertJsonPath('link.observations.0.author', 'owner');
 
     expect($this->link->fresh()->from_entry_id)->toBe($this->melfina->id);
 });
@@ -634,4 +644,82 @@ it('maps related names onto related_to links', function () {
         ->where('from_entry_id', $bridge->id)
         ->where('predicate', KnowledgePredicate::RelatedTo->value)
         ->count())->toBe(2);
+});
+
+it('includes observation metadata on graph links', function () {
+    app(KnowledgeGraph::class)->connect(
+        author: 'grokbot',
+        authorKind: KnowledgeAuthorKind::Agent,
+        from: 'Yukine',
+        to: 'Botbox',
+        predicate: KnowledgePredicate::RunsOn,
+        note: 'Married in the wiki',
+        data: ['relationship' => 'spouse'],
+        source: 'wiki/people.md',
+    );
+
+    $this->actingAs($this->owner)
+        ->getJson(route('api.knowledge.graph'))
+        ->assertOk()
+        ->assertJsonPath('links.0.observations.0.note', 'Married in the wiki')
+        ->assertJsonPath('links.0.observations.0.source', 'wiki/people.md')
+        ->assertJsonPath('links.0.observations.0.data.relationship', 'spouse');
+});
+
+it('includes an empty observations list when a graph link has none', function () {
+    $this->actingAs($this->owner)
+        ->getJson(route('api.knowledge.graph'))
+        ->assertOk()
+        ->assertJsonPath('links.0.observations', []);
+});
+
+it('returns observations after confirming a link', function () {
+    $this->actingAs($this->owner)
+        ->postJson(route('api.knowledge.links.confirm', ['link' => $this->link->id]))
+        ->assertOk()
+        ->assertJsonPath('link.observations.0.kind', 'owner_confirm')
+        ->assertJsonPath('link.observations.0.author', 'owner');
+});
+
+it('caps observation payloads on link writes', function () {
+    for ($i = 0; $i < 25; $i++) {
+        KnowledgeObservation::factory()->create([
+            'link_id' => $this->link->id,
+            'entry_id' => $this->yukine->id,
+            'kind' => KnowledgeObservationKind::LinkAssert,
+            'payload' => ['note' => 'n'.$i],
+        ]);
+    }
+
+    $confirmed = $this->actingAs($this->owner)
+        ->postJson(route('api.knowledge.links.confirm', ['link' => $this->link->id]))
+        ->assertOk()
+        ->assertJsonPath('link.observation_count', 26)
+        ->json('link.observations');
+
+    expect($confirmed)->toHaveCount(KnowledgeGraph::OBSERVATION_LIMIT)
+        ->and($confirmed[0]['kind'])->toBe('owner_confirm')
+        ->and($confirmed[0]['note'])->toBeNull();
+
+    $locked = $this->actingAs($this->owner)
+        ->postJson(route('api.knowledge.links.permanent', ['link' => $this->link->id]), [
+            'permanent' => true,
+        ])
+        ->assertOk()
+        ->json('link.observations');
+
+    expect($locked)->toHaveCount(KnowledgeGraph::OBSERVATION_LIMIT)
+        ->and($locked[0]['kind'])->toBe('owner_permanent');
+
+    $fixed = $this->actingAs($this->owner)
+        ->putJson(route('api.knowledge.links.update', ['link' => $this->link->id]), [
+            'from' => 'Yukine',
+            'to' => 'Botbox',
+            'predicate' => 'related_to',
+        ])
+        ->assertOk()
+        ->json('link.observations');
+
+    expect($fixed)->toHaveCount(KnowledgeGraph::OBSERVATION_LIMIT)
+        ->and($fixed[0]['kind'])->toBe('link_fix');
 });

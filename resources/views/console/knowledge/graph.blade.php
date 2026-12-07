@@ -60,25 +60,48 @@
                         <p class="kg-sidebar-label">ENTITY</p>
                         <div class="mt-2 flex items-start justify-between gap-3">
                             <div class="min-w-0">
-                                <p id="kg-node-name" class="truncate font-semibold text-cream"></p>
-                                <p id="kg-node-meta" class="mt-1 font-mono text-xs text-steel"></p>
+                                <p id="kg-node-name" class="kg-entity-title"></p>
+                                <p id="kg-node-meta" class="mt-1 text-sm text-steel"></p>
                             </div>
-                            <a id="kg-node-edit" href="#" class="shrink-0 border border-border px-2 py-1 font-mono text-[11px] text-amber hover:border-amber" style="border-radius: var(--radius-console)">edit</a>
+                            <a id="kg-node-edit" href="#" class="shrink-0 font-mono text-[11px] text-amber hover:text-cream">edit</a>
                         </div>
                         <p id="kg-node-summary" class="mt-3 text-sm text-steel"></p>
                     </div>
-                    <div>
-                        <p id="kg-node-degree" class="font-mono text-[10px] tracking-[0.14em] text-steel"></p>
-                        <ul id="kg-node-neighbors" class="mt-2 space-y-1 font-mono text-xs text-steel"></ul>
+                    <div class="kg-inspector-section">
+                        <p id="kg-node-degree" class="kg-sidebar-label"></p>
+                        <ul id="kg-node-neighbors" class="kg-neighbors"></ul>
                     </div>
                 </div>
 
                 <div id="kg-inspect-link" class="hidden space-y-4">
                     <div>
                         <p class="kg-sidebar-label">LINK</p>
-                        <p id="kg-link-label" class="mt-2 font-mono text-xs text-cream"></p>
-                        <p id="kg-link-meta" class="mt-1 font-mono text-xs text-steel"></p>
+                        <p class="kg-link-sentence">
+                            <button type="button" id="kg-link-from" class="kg-ref" data-kg-nav="entity" disabled></button>
+                            <span id="kg-link-label" class="kg-link-predicate"></span>
+                            <button type="button" id="kg-link-to" class="kg-ref" data-kg-nav="entity" disabled></button>
+                        </p>
+                        <p id="kg-link-meta" class="kg-link-meta"></p>
                     </div>
+
+                    <section id="kg-link-metadata" class="kg-inspector-section hidden" aria-label="Relationship metadata">
+                        <p class="kg-sidebar-label">Metadata</p>
+                        <dl id="kg-link-metadata-list" class="kg-kv"></dl>
+                        <div id="kg-link-metadata-nested" class="kg-kv-nested"></div>
+                    </section>
+
+                    <section id="kg-link-evidence" class="kg-inspector-section" aria-label="Relationship observations">
+                        <p class="kg-sidebar-label">Observations &amp; provenance</p>
+                        <p id="kg-link-evidence-empty" class="kg-evidence-empty">No observation metadata on this link.</p>
+                        <div id="kg-link-latest" class="kg-provenance hidden">
+                            <p id="kg-link-latest-head" class="kg-provenance__head"></p>
+                            <p id="kg-link-latest-note" class="kg-provenance__note"></p>
+                        </div>
+                        <details id="kg-link-history" class="kg-history hidden">
+                            <summary id="kg-link-history-summary">View history</summary>
+                            <ol id="kg-link-observations" class="kg-observations"></ol>
+                        </details>
+                    </section>
 
                     <form id="kg-fix-form" method="POST" action="{{ route('api.knowledge.links.update', ['link' => 0]) }}" class="space-y-2" data-ajax="true">
                         @csrf

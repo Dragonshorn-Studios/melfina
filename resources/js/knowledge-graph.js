@@ -47,6 +47,7 @@ const KnowledgeGraphSimple = {
         savedPositions: {},
         loadingForms: new Set(),
         viewInitialized: false,
+        snapshotLoaded: false,
     },
 
     // Get CSRF token for AJAX requests
@@ -156,16 +157,21 @@ const KnowledgeGraphSimple = {
     },
 
     // The API answers with `from_id`/`to_id`; the viewer works with
-    // `from`/`to`.
+    // `from`/`to`. Observations ride along when the snapshot or a write
+    // includes them.
     toLink(dataLink) {
         return {
             id: dataLink.id,
-            from: dataLink.from_id,
-            to: dataLink.to_id,
+            from: dataLink.from_id ?? dataLink.from,
+            to: dataLink.to_id ?? dataLink.to,
             predicate: dataLink.predicate,
             confidence: dataLink.confidence,
             permanent: dataLink.permanent,
             disputed: dataLink.disputed,
+            observations: Array.isArray(dataLink.observations) ? dataLink.observations : [],
+            observation_count: Number.isFinite(Number(dataLink.observation_count))
+                ? Number(dataLink.observation_count)
+                : (Array.isArray(dataLink.observations) ? dataLink.observations.length : 0),
         };
     },
 
@@ -223,12 +229,19 @@ const KnowledgeGraphSimple = {
         
         this.render();
         this.renderEntityList();
-        
-        await this.loadData(this.state.focusId);
+
+        // The Blade snapshot is the same constellation the API would
+        // return. Fetching it again on first paint ships every capped
+        // observation list twice.
+        if (this.state.snapshotLoaded) {
+            this.finishInitialView();
+        } else {
+            await this.loadData(this.state.focusId);
+        }
+
         if (this.state.focusId) {
             this.centerOnNode(this.state.focusId);
         }
-        
     },
 
     parseInitialData() {
@@ -241,7 +254,8 @@ const KnowledgeGraphSimple = {
         try {
             const snapshot = JSON.parse(dataEl.textContent);
             this.state.nodes = snapshot.nodes || [];
-            this.state.links = snapshot.links || [];
+            this.state.links = (snapshot.links || []).map((link) => this.toLink(link));
+            this.state.snapshotLoaded = true;
         } catch (error) {
             console.error('Failed to parse initial data:', error);
             this.showStatus('The graph data on this page could not be read.', 'error');
@@ -275,42 +289,49 @@ const KnowledgeGraphSimple = {
             if (response.ok) {
                 const data = await response.json();
                 this.state.nodes = data.nodes || [];
-                this.state.links = data.links || [];
-                
+                this.state.links = (data.links || []).map((link) => this.toLink(link));
+
                 // A missing focus id must stay unfocused — not jump to
                 // nodes[0] and rewrite the share URL.
                 if (focus && !this.state.nodes.some(n => String(n.id) === String(focus))) {
                     this.state.focusId = null;
                 }
-                
-                // Apply layout
-                this.applyForceLayout();
 
+                this.applyForceLayout();
                 this.updateURL();
                 this.render();
                 this.renderEntityList();
-
-                if (!this.state.viewInitialized) {
-                    this.fitGraph();
-                    this.state.viewInitialized = true;
-                }
-
-                if (this.state.selectedLinkId) {
-                    const selectedLink = this.state.links.find(
-                        (link) => String(link.id) === String(this.state.selectedLinkId),
-                    );
-                    if (selectedLink) {
-                        this.showLink(selectedLink);
-                    } else {
-                        this.state.selectedLinkId = null;
-                    }
-                }
+                this.finishInitialView();
             } else {
                 this.showStatus(await this.readError(response), 'error');
             }
         } catch (error) {
             console.error('Failed to load graph data:', error);
             this.showStatus('Could not reach the server. Please try again.', 'error');
+        }
+    },
+
+    finishInitialView() {
+        if (!this.state.viewInitialized) {
+            this.fitGraph();
+            this.state.viewInitialized = true;
+        }
+
+        this.revealSelectedLink();
+    },
+
+    revealSelectedLink() {
+        if (!this.state.selectedLinkId) {
+            return;
+        }
+
+        const selectedLink = this.state.links.find(
+            (link) => String(link.id) === String(this.state.selectedLinkId),
+        );
+        if (selectedLink) {
+            this.showLink(selectedLink);
+        } else {
+            this.state.selectedLinkId = null;
         }
     },
 
@@ -387,6 +408,8 @@ const KnowledgeGraphSimple = {
         
         // Form handlers
         this.setupFormHandlers();
+
+        this.setupInspectorNav();
         
         // Search
         this.setupSearch();
@@ -433,6 +456,60 @@ const KnowledgeGraphSimple = {
         const nodeEditBtn = document.getElementById('kg-node-edit');
         if (nodeEditBtn) {
             nodeEditBtn.addEventListener('click', (e) => this.handleNodeEdit(e));
+        }
+    },
+
+    // Inspector navigation is delegated so neighbor rows rebuilt on
+    // every selection still open by stable id, never by displayed name.
+    setupInspectorNav() {
+        const inspector = document.querySelector('.kg-inspector');
+        if (!inspector) {
+            return;
+        }
+
+        inspector.addEventListener('click', (event) => {
+            const control = event.target.closest('[data-kg-nav]');
+            if (!control || !inspector.contains(control) || control.disabled) {
+                return;
+            }
+
+            event.preventDefault();
+
+            const linkId = this.numericId(control.dataset.linkId);
+            const entityId = this.numericId(control.dataset.entityId);
+
+            if (linkId) {
+                this.openLinkById(linkId);
+            } else if (entityId) {
+                this.openEntityById(entityId);
+            }
+        });
+    },
+
+    openEntityById(id) {
+        const nodeId = this.numericId(id);
+        if (!nodeId) {
+            return;
+        }
+
+        const node = this.state.nodes.find((candidate) => String(candidate.id) === nodeId);
+        if (node) {
+            this.selectNode(node);
+            return;
+        }
+
+        this.focusNode(nodeId);
+    },
+
+    openLinkById(id) {
+        const linkId = this.numericId(id);
+        if (!linkId) {
+            return;
+        }
+
+        const link = this.state.links.find((candidate) => String(candidate.id) === linkId);
+        if (link) {
+            this.selectLink(link);
         }
     },
 
@@ -1001,21 +1078,65 @@ const KnowledgeGraphSimple = {
                 degreeEl.textContent = `${related.length} LINK${related.length === 1 ? '' : 'S'}`;
             }
             if (neighborsEl) {
-                neighborsEl.innerHTML = '';
-                for (const link of related.slice(0, 8)) {
-                    const outgoing = String(link.from) === String(node.id);
-                    const other = this.state.nodes.find((candidate) => String(candidate.id) === String(outgoing ? link.to : link.from));
-                    const item = document.createElement('li');
-                    item.textContent = `${outgoing ? `—${link.predicate}→` : `←${link.predicate}—`} ${other?.name ?? 'missing entity'}`;
-                    neighborsEl.appendChild(item);
-                }
-                if (related.length > 8) {
-                    const item = document.createElement('li');
-                    item.textContent = `… ${related.length - 8} more`;
-                    neighborsEl.appendChild(item);
+                neighborsEl.replaceChildren();
+                for (const link of related) {
+                    neighborsEl.appendChild(this.renderNeighborRow(node, link));
                 }
             }
         }
+    },
+
+    renderNeighborRow(node, link) {
+        const outgoing = String(link.from) === String(node.id);
+        const other = this.state.nodes.find(
+            (candidate) => String(candidate.id) === String(outgoing ? link.to : link.from),
+        );
+        const item = document.createElement('li');
+        item.className = 'kg-neighbor';
+
+        const line = document.createElement('div');
+        line.className = 'kg-neighbor__line';
+
+        const path = document.createElement('span');
+        path.className = 'kg-neighbor__path';
+        path.textContent = outgoing
+            ? `→ ${link.predicate} →`
+            : `← ${link.predicate} ←`;
+
+        const peerBtn = document.createElement('button');
+        peerBtn.type = 'button';
+        peerBtn.className = 'kg-ref';
+        peerBtn.dataset.kgNav = 'entity';
+        const peerId = this.numericId(outgoing ? link.to : link.from);
+        if (peerId) {
+            peerBtn.dataset.entityId = peerId;
+        } else {
+            peerBtn.disabled = true;
+        }
+        const peerName = other?.name ?? 'missing entity';
+        peerBtn.textContent = peerName;
+        peerBtn.title = peerName;
+        peerBtn.setAttribute('aria-label', `Open entity ${peerName}`);
+
+        line.append(path, peerBtn);
+
+        const edgeBtn = document.createElement('button');
+        edgeBtn.type = 'button';
+        edgeBtn.className = 'kg-neighbor__edge';
+        edgeBtn.dataset.kgNav = 'link';
+        const linkId = this.numericId(link.id);
+        if (linkId) {
+            edgeBtn.dataset.linkId = linkId;
+        } else {
+            edgeBtn.disabled = true;
+        }
+        edgeBtn.textContent = '↗';
+        edgeBtn.title = `Open ${link.predicate} relationship`;
+        edgeBtn.setAttribute('aria-label', `Open ${link.predicate} relationship`);
+
+        item.append(line, edgeBtn);
+
+        return item;
     },
 
     showLink(link) {
@@ -1033,8 +1154,19 @@ const KnowledgeGraphSimple = {
             const fixToEl = linkEl.querySelector('#kg-fix-to');
             const fixPredicateEl = linkEl.querySelector('#kg-fix-predicate');
 
+            this.bindEndpointButton(
+                document.getElementById('kg-link-from'),
+                link.from,
+                fromNode?.name ?? '?',
+            );
+            this.bindEndpointButton(
+                document.getElementById('kg-link-to'),
+                link.to,
+                toNode?.name ?? '?',
+            );
+
             if (labelEl) {
-                labelEl.textContent = `${fromNode?.name ?? '?'} —${link.predicate}→ ${toNode?.name ?? '?'}`;
+                labelEl.textContent = `→ ${link.predicate} →`;
             }
 
             if (metaEl) {
@@ -1043,6 +1175,8 @@ const KnowledgeGraphSimple = {
                 if (link.disputed) bits.push('disputed');
                 metaEl.textContent = bits.join(' · ');
             }
+
+            this.renderObservations(link);
 
             if (fixFromEl) fixFromEl.value = fromNode?.name ?? '';
             if (fixToEl) fixToEl.value = toNode?.name ?? '';
@@ -1074,6 +1208,210 @@ const KnowledgeGraphSimple = {
             const fromNode = this.state.nodes.find(n => String(n.id) === String(link.from));
             newFromEl.value = fromNode?.name ?? '';
         }
+    },
+
+    bindEndpointButton(button, entityId, name) {
+        if (!button) {
+            return;
+        }
+
+        button.textContent = name;
+        button.title = name;
+        button.setAttribute('aria-label', `Open entity ${name}`);
+
+        const id = this.numericId(entityId);
+        if (id) {
+            button.dataset.entityId = id;
+            button.disabled = false;
+        } else {
+            delete button.dataset.entityId;
+            button.disabled = true;
+        }
+    },
+
+    renderObservations(link) {
+        const list = document.getElementById('kg-link-observations');
+        const empty = document.getElementById('kg-link-evidence-empty');
+        const latestEl = document.getElementById('kg-link-latest');
+        const latestHead = document.getElementById('kg-link-latest-head');
+        const latestNote = document.getElementById('kg-link-latest-note');
+        const history = document.getElementById('kg-link-history');
+        const historySummary = document.getElementById('kg-link-history-summary');
+        const observations = Array.isArray(link.observations) ? link.observations : [];
+        const latest = observations[0] ?? null;
+        const shown = observations.length;
+        const total = Number.isFinite(Number(link.observation_count))
+            ? Number(link.observation_count)
+            : shown;
+
+        this.renderMetadata(latest?.data);
+
+        if (empty) {
+            empty.classList.toggle('hidden', observations.length > 0);
+        }
+        if (latestEl) {
+            latestEl.classList.toggle('hidden', !latest);
+        }
+        if (history) {
+            history.classList.toggle('hidden', observations.length === 0);
+            history.open = false;
+        }
+        if (historySummary) {
+            historySummary.textContent = total > shown
+                ? `View history · ${shown} of ${total}`
+                : 'View history';
+        }
+
+        if (latest && latestHead) {
+            latestHead.textContent = [latest.author, this.formatObservationDate(latest.occurred_at || latest.created_at)]
+                .filter(Boolean)
+                .join(' · ');
+        }
+        if (latestNote) {
+            latestNote.textContent = latest?.note || '';
+            latestNote.hidden = !latest?.note;
+        }
+
+        if (list) {
+            list.replaceChildren();
+            for (const observation of observations) {
+                list.appendChild(this.renderObservation(observation));
+            }
+        }
+    },
+
+    renderMetadata(data) {
+        const section = document.getElementById('kg-link-metadata');
+        const list = document.getElementById('kg-link-metadata-list');
+        const nested = document.getElementById('kg-link-metadata-nested');
+        if (!section || !list) {
+            return;
+        }
+
+        list.replaceChildren();
+        nested?.replaceChildren();
+
+        const scalars = [];
+        const complex = [];
+        if (data && typeof data === 'object' && !Array.isArray(data)) {
+            for (const [key, value] of Object.entries(data)) {
+                if (value !== null && typeof value === 'object') {
+                    complex.push([key, value]);
+                } else if (value !== null && value !== '') {
+                    scalars.push([key, value]);
+                }
+            }
+        } else if (Array.isArray(data) && data.length > 0) {
+            complex.push(['data', data]);
+        }
+
+        for (const [key, value] of scalars) {
+            const dt = document.createElement('dt');
+            dt.textContent = key;
+            const dd = document.createElement('dd');
+            dd.textContent = String(value);
+            list.append(dt, dd);
+        }
+        for (const [key, value] of complex) {
+            nested?.appendChild(this.renderJsonBlock(key, value));
+        }
+
+        section.classList.toggle('hidden', scalars.length === 0 && complex.length === 0);
+    },
+
+    formatObservationDate(value) {
+        if (!value) {
+            return '';
+        }
+
+        const date = new Date(value);
+        if (Number.isNaN(date.getTime())) {
+            return String(value);
+        }
+
+        return date.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+    },
+
+    renderObservation(observation) {
+        const item = document.createElement('li');
+        item.className = 'kg-observation';
+
+        const head = document.createElement('p');
+        head.className = 'kg-observation__head';
+        head.textContent = [observation.author, this.formatObservationDate(observation.occurred_at || observation.created_at)]
+            .filter(Boolean)
+            .join(' · ');
+        item.appendChild(head);
+
+        const dl = document.createElement('dl');
+        dl.className = 'kg-observation__meta';
+        for (const [label, value] of [
+            ['source', observation.source],
+            ['note', observation.note],
+            ['event', observation.event],
+        ]) {
+            if (typeof value === 'string' && value !== '') {
+                const dt = document.createElement('dt');
+                dt.textContent = label;
+                const dd = document.createElement('dd');
+                dd.textContent = value;
+                dl.append(dt, dd);
+            }
+        }
+        if (dl.childElementCount > 0) {
+            item.appendChild(dl);
+        }
+
+        if (this.hasRenderableJson(observation.data)) {
+            item.appendChild(this.renderJsonBlock('data', observation.data));
+        }
+
+        const extras = this.observationExtras(observation.payload);
+        if (this.hasRenderableJson(extras)) {
+            item.appendChild(this.renderJsonBlock('payload', extras));
+        }
+
+        return item;
+    },
+
+    observationExtras(payload) {
+        if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+            return {};
+        }
+
+        const extras = {};
+        for (const [key, value] of Object.entries(payload)) {
+            if (['from', 'to', 'predicate', 'note', 'data', 'event'].includes(key)) {
+                continue;
+            }
+            extras[key] = value;
+        }
+
+        return extras;
+    },
+
+    hasRenderableJson(value) {
+        if (Array.isArray(value)) {
+            return value.length > 0;
+        }
+
+        return Boolean(value) && typeof value === 'object' && Object.keys(value).length > 0;
+    },
+
+    renderJsonBlock(label, value) {
+        const details = document.createElement('details');
+        details.className = 'kg-json';
+        const summary = document.createElement('summary');
+        summary.textContent = label;
+        const pre = document.createElement('pre');
+        try {
+            pre.textContent = JSON.stringify(value, null, 2);
+        } catch {
+            pre.textContent = String(value);
+        }
+        details.append(summary, pre);
+
+        return details;
     },
 
     render() {
@@ -1641,7 +1979,14 @@ const KnowledgeGraphSimple = {
                     const link = this.state.links.find(l => String(l.id) === linkId);
                     if (link) {
                         link.confidence = data.link.confidence;
+                        if (Array.isArray(data.link.observations)) {
+                            link.observations = data.link.observations;
+                        }
+                        if (Number.isFinite(Number(data.link.observation_count))) {
+                            link.observation_count = Number(data.link.observation_count);
+                        }
                         this.render();
+                        this.showLink(link);
                     }
                 }
 
@@ -1668,7 +2013,14 @@ const KnowledgeGraphSimple = {
                     if (link) {
                         link.permanent = data.link.permanent;
                         link.confidence = data.link.confidence;
+                        if (Array.isArray(data.link.observations)) {
+                            link.observations = data.link.observations;
+                        }
+                        if (Number.isFinite(Number(data.link.observation_count))) {
+                            link.observation_count = Number(data.link.observation_count);
+                        }
                         this.render();
+                        this.showLink(link);
                     }
                 }
 

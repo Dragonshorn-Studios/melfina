@@ -253,7 +253,7 @@ Existing fields stay. Add:
         "summary": "home server",
         "confidence": 440,
         "disputed": false,
-        "observations": 2
+        "observation_count": 2
       }
     ],
     "incoming": []
