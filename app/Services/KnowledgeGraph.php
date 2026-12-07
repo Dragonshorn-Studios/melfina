@@ -497,12 +497,9 @@ class KnowledgeGraph
             }
         }
 
-        $linkIds = array_values(array_unique(array_column($deduped, 'id')));
-        $observationsByLink = KnowledgeObservation::query()
-            ->whereIn('link_id', $linkIds === [] ? [0] : $linkIds)
-            ->orderByDesc('id')
-            ->get()
-            ->groupBy('link_id');
+        $observationsByLink = $this->newestObservationsByLink(
+            array_values(array_unique(array_column($deduped, 'id'))),
+        );
 
         foreach ($deduped as &$row) {
             $bucket = $observationsByLink->get($row['id'])
@@ -521,6 +518,42 @@ class KnowledgeGraph
             ])->values()->all(),
             'links' => array_values($deduped),
         ];
+    }
+
+    /**
+     * Newest observations for visible edges, capped per link in SQL so the
+     * append-only log is not fully hydrated on first paint.
+     *
+     * @param  list<int>  $linkIds
+     * @return Collection<int|string, Collection<int, KnowledgeObservation>>
+     */
+    private function newestObservationsByLink(array $linkIds): Collection
+    {
+        if ($linkIds === []) {
+            return collect();
+        }
+
+        $rankedIds = DB::query()
+            ->fromSub(
+                KnowledgeObservation::query()
+                    ->select('id')
+                    ->selectRaw('ROW_NUMBER() OVER (PARTITION BY link_id ORDER BY id DESC) as observation_rank')
+                    ->whereIn('link_id', $linkIds)
+                    ->toBase(),
+                'ranked_observations',
+            )
+            ->where('observation_rank', '<=', self::OBSERVATION_LIMIT)
+            ->pluck('id');
+
+        if ($rankedIds->isEmpty()) {
+            return collect();
+        }
+
+        return KnowledgeObservation::query()
+            ->whereIn('id', $rankedIds)
+            ->orderByDesc('id')
+            ->get()
+            ->groupBy('link_id');
     }
 
     /**

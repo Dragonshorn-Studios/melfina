@@ -134,9 +134,11 @@ it('creates a new knowledge link via API', function () {
         ])
         ->assertCreated()
         ->assertJsonStructure([
-            'link' => ['id', 'from', 'to', 'predicate', 'confidence'],
+            'link' => ['id', 'from', 'to', 'predicate', 'confidence', 'observations'],
             'message',
-        ]);
+        ])
+        ->assertJsonPath('link.observations.0.kind', 'link_assert')
+        ->assertJsonPath('link.observations.0.author', 'owner');
 
     // Verify it was created
     $this->assertDatabaseHas('knowledge_links', [
@@ -429,7 +431,9 @@ it('locks and unlocks a link', function () {
             'permanent' => true,
         ])
         ->assertOk()
-        ->assertJsonPath('link.permanent', true);
+        ->assertJsonPath('link.permanent', true)
+        ->assertJsonPath('link.observations.0.kind', 'owner_permanent')
+        ->assertJsonPath('link.observations.0.author', 'owner');
 
     expect($this->link->fresh()->permanent)->toBeTrue();
 
@@ -438,7 +442,9 @@ it('locks and unlocks a link', function () {
             'permanent' => false,
         ])
         ->assertOk()
-        ->assertJsonPath('link.permanent', false);
+        ->assertJsonPath('link.permanent', false)
+        ->assertJsonPath('link.observations.0.kind', 'owner_unpermanent')
+        ->assertJsonPath('link.observations.0.author', 'owner');
 
     expect($this->link->fresh()->permanent)->toBeFalse();
 });
@@ -506,7 +512,9 @@ it('reports the real state after fixing a link', function () {
         ])
         ->assertOk()
         ->assertJsonPath('link.from', 'Melfina')
-        ->assertJsonPath('link.to', 'Botbox');
+        ->assertJsonPath('link.to', 'Botbox')
+        ->assertJsonPath('link.observations.0.kind', 'link_fix')
+        ->assertJsonPath('link.observations.0.author', 'owner');
 
     expect($this->link->fresh()->from_entry_id)->toBe($this->melfina->id);
 });

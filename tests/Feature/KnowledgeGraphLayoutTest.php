@@ -8,6 +8,7 @@ use App\Models\KnowledgeObservationKind;
 use App\Models\KnowledgePredicate;
 use App\Models\User;
 use App\Services\KnowledgeGraph;
+use Illuminate\Support\Facades\DB;
 
 beforeEach(function () {
     $this->owner = User::factory()->owner()->create();
@@ -215,4 +216,51 @@ it('caps constellation observations per link at the newest rows', function () {
 
     expect($observations)->toHaveCount(KnowledgeGraph::OBSERVATION_LIMIT)
         ->and($observations[0]['note'])->toBe('n24');
+});
+
+it('caps constellation observation rows in sql per link', function () {
+    $from = KnowledgeEntry::factory()->create([
+        'name' => 'Node A', 'name_lower' => 'node a', 'type' => 'concept',
+    ]);
+    $to = KnowledgeEntry::factory()->create([
+        'name' => 'Node B', 'name_lower' => 'node b', 'type' => 'concept',
+    ]);
+    KnowledgeLink::factory()->create([
+        'from_entry_id' => $from->id,
+        'to_entry_id' => $to->id,
+        'predicate' => KnowledgePredicate::RelatedTo,
+    ]);
+
+    DB::flushQueryLog();
+    DB::enableQueryLog();
+    $this->graph->constellation();
+    $sql = strtolower(collect(DB::getQueryLog())->pluck('query')->implode(' '));
+    DB::disableQueryLog();
+
+    expect($sql)->toContain('row_number');
+});
+
+it('wraps scalar observation data and drops empty notes', function () {
+    $from = KnowledgeEntry::factory()->create([
+        'name' => 'Node A', 'name_lower' => 'node a', 'type' => 'concept',
+    ]);
+    $to = KnowledgeEntry::factory()->create([
+        'name' => 'Node B', 'name_lower' => 'node b', 'type' => 'concept',
+    ]);
+    $link = KnowledgeLink::factory()->create([
+        'from_entry_id' => $from->id,
+        'to_entry_id' => $to->id,
+        'predicate' => KnowledgePredicate::RelatedTo,
+    ]);
+    $observation = KnowledgeObservation::factory()->create([
+        'link_id' => $link->id,
+        'entry_id' => $from->id,
+        'payload' => ['data' => 'scalar', 'note' => '', 'event' => ''],
+    ]);
+
+    $serialized = KnowledgeGraph::serializeObservation($observation);
+
+    expect($serialized['data'])->toBe(['value' => 'scalar'])
+        ->and($serialized['note'])->toBeNull()
+        ->and($serialized['event'])->toBeNull();
 });
