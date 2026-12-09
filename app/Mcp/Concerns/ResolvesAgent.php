@@ -24,7 +24,7 @@ trait ResolvesAgent
     protected function personaSchema(JsonSchema $schema): array
     {
         return [
-            'name' => $schema->string()->description('Your agent name — your persona on this install. Required when the connection authenticates with the shared fleet key; on a dedicated key it must match that key\'s agent.'),
+            'name' => $schema->string()->description('Your agent name — your persona on this install. Required when the connection authenticates with the shared fleet key; on a dedicated key it must match that key\'s agent. Matching uses the same fold as uniqueness (trim, NFKC, case-insensitive), so Miyu and miyu are the same persona.'),
         ];
     }
 

@@ -138,9 +138,9 @@ class ResolveApiAgent
 
     /**
      * On a dedicated credential the `name` argument — when sent — is a
-     * claim, not a selector: it must agree with the resolved agent, same
-     * as on /mcp. A mismatched name is a misconfigured bot, not another
-     * agent.
+     * claim, not a selector: it must agree with the resolved agent
+     * (folded claim, display name, or own key), same as on /mcp. A
+     * mismatched name is a misconfigured bot, not another agent.
      *
      * @param  array{0: Agent, 1: ?AgentApiKey}  $resolved
      */
@@ -148,7 +148,7 @@ class ResolveApiAgent
     {
         $claimed = $this->personaFromBody($request);
 
-        if ($claimed !== null && Agent::forPersona($claimed)?->id !== $agent->id) {
+        if ($claimed !== null && ! $agent->matchesPersona($claimed)) {
             return $this->unauthorized('persona does not match the key');
         }
 

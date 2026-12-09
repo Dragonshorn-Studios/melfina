@@ -97,9 +97,12 @@ class ResolveAgent
 
         // A `name` argument on a dedicated key must agree with it — a
         // mismatched name is a misconfigured bot, not another agent.
+        // Compare against this agent (folded claim, display name, or own
+        // key), not a unique lookup: the credential already identified
+        // the caller, so Miyu and miyu must both pass.
         $claimed = $this->personaFromToolArguments($request);
 
-        if ($claimed !== null && Agent::forPersona($claimed)?->id !== $agent->id) {
+        if ($claimed !== null && ! $agent->matchesPersona($claimed)) {
             return $this->unauthorized('persona does not match the key');
         }
 

@@ -80,6 +80,29 @@ it('lets the OAuth token call MCP tools as the bound agent', function () {
         ->and($other->files()->where('path', 'oauth.txt')->exists())->toBeFalse();
 });
 
+it('accepts an OAuth tools/call whose name argument folds to the bound agent', function () {
+    $owner = User::factory()->owner()->create();
+    $agent = Agent::factory()->create(['name' => 'Miyu']);
+    $clientId = registerClient()->json('client_id');
+    $accessToken = issueOAuthToken($owner, $agent, $clientId);
+
+    mcpCall('tools/call', [
+        'name' => 'read_persona',
+        'arguments' => ['name' => 'miyu'],
+    ], $accessToken)->assertOk();
+
+    mcpCall('tools/call', [
+        'name' => 'read_instructions',
+        'arguments' => ['name' => 'miyu'],
+    ], $accessToken)->assertOk();
+
+    $other = Agent::factory()->create(['name' => 'otherbot']);
+    mcpCall('tools/call', [
+        'name' => 'read_persona',
+        'arguments' => ['name' => $other->name],
+    ], $accessToken)->assertUnauthorized();
+});
+
 it('rejects MCP calls after token revocation', function () {
     $owner = User::factory()->owner()->create();
     $agent = Agent::factory()->create();

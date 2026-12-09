@@ -197,6 +197,15 @@ it('scopes calls to the key\'s own agent', function () {
     ($this->call)('list_files', ['name' => 'grokbot'], $key)->assertUnauthorized();
 });
 
+it('accepts a dedicated-key name claim that folds to the authenticated agent', function () {
+    $this->agent->update(['name' => 'Miyu']);
+
+    ($this->call)('read_persona', ['name' => 'miyu'])->assertOk()
+        ->assertJson(['ok' => true]);
+    ($this->call)('list_files', ['name' => 'MIYU'])->assertOk();
+    ($this->call)('list_files', ['name' => 'otherbot'])->assertUnauthorized();
+});
+
 // ── fleet key ───────────────────────────────────────────────────────
 
 it('resolves the persona for fleet-key calls from header, query, or body name', function () {

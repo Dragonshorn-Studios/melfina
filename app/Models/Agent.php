@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Str;
+use InvalidArgumentException;
 
 /**
  * @property string $name
@@ -169,26 +170,67 @@ class Agent extends Model
     /**
      * Resolve an agent from a persona identifier sent alongside the fleet
      * key: its `melf_…` key, or simply its name — a non-secret id the agent
-     * can know from its own instructions. Names match first, so an agent
-     * named `melf_helper` is still claimable; fails closed on no match or
-     * an ambiguous (non-unique) name.
+     * can know from its own instructions. Names match on the folded claim
+     * (`name_key`: trim, NFKC, case-insensitive), so Miyu and miyu are the
+     * same persona and an agent named `melf_helper` is still claimable;
+     * fails closed on no match.
      */
     public static function forPersona(string $id): ?self
     {
-        $byName = static::query()
-            ->where('name', $id)
-            ->where('status', self::STATUS_ACTIVE)
-            ->limit(2)
-            ->get();
+        $claim = self::foldedClaim($id);
 
-        if ($byName->count() === 1) {
-            return $byName->first();
+        if ($claim !== '') {
+            $byClaim = static::query()
+                ->where('name_key', $claim)
+                ->where('status', self::STATUS_ACTIVE)
+                ->first();
+
+            if ($byClaim !== null) {
+                return $byClaim;
+            }
         }
 
-        if ($byName->isEmpty() && str_starts_with($id, 'melf_')) {
+        if (str_starts_with($id, 'melf_')) {
             return self::forKey($id);
         }
 
         return null;
+    }
+
+    /**
+     * Whether `$id` names this agent — a dedicated-key `name` claim, not a
+     * selector. Accepts the folded claim, the exact stored display name
+     * (legacy duplicates with a suffixed `name_key` still answer to it),
+     * or this agent's own `melf_…` key.
+     */
+    public function matchesPersona(string $id): bool
+    {
+        $claim = self::foldedClaim($id);
+
+        if ($claim !== '' && $this->name_key === $claim) {
+            return true;
+        }
+
+        if ($this->name === $id) {
+            return true;
+        }
+
+        return str_starts_with($id, 'melf_')
+            && is_string($this->key_hash)
+            && $this->key_hash !== ''
+            && hash_equals($this->key_hash, self::hashKey($id));
+    }
+
+    /**
+     * Fold a persona string the same way uniqueness does. Empty when the
+     * value cannot be a name — those still fail closed as a lookup.
+     */
+    private static function foldedClaim(string $id): string
+    {
+        try {
+            return AgentName::claim($id);
+        } catch (InvalidArgumentException) {
+            return '';
+        }
     }
 }
