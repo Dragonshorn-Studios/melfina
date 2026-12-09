@@ -686,6 +686,20 @@ it('accepts a dedicated-key name claim that folds to the authenticated agent', f
     'fullwidth M' => ["\u{FF2D}iyu"],
 ]);
 
+it('accepts a dedicated-key name claim that is the agent\'s own melf_ key', function () {
+    Agent::factory()->withKey('melf_otherkey')->create(['name' => 'otherbot']);
+
+    ($this->mcp)('tools/call', [
+        'name' => 'read_persona',
+        'arguments' => ['name' => 'melf_testkey'],
+    ])->assertOk();
+
+    ($this->mcp)('tools/call', [
+        'name' => 'read_persona',
+        'arguments' => ['name' => 'melf_otherkey'],
+    ])->assertUnauthorized();
+});
+
 it('resolves a fleet-key persona on the folded claim, not exact display case', function () {
     $this->agent->update(['name' => 'Miyu']);
 

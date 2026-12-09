@@ -206,6 +206,13 @@ it('accepts a dedicated-key name claim that folds to the authenticated agent', f
     ($this->call)('list_files', ['name' => 'otherbot'])->assertUnauthorized();
 });
 
+it('accepts a dedicated-key name claim that is the agent\'s own melf_ key', function () {
+    Agent::factory()->withKey('melf_otherkey')->create(['name' => 'otherbot']);
+
+    ($this->call)('read_persona', ['name' => 'melf_testkey'])->assertOk();
+    ($this->call)('list_files', ['name' => 'melf_otherkey'])->assertUnauthorized();
+});
+
 // ── fleet key ───────────────────────────────────────────────────────
 
 it('resolves the persona for fleet-key calls from header, query, or body name', function () {
