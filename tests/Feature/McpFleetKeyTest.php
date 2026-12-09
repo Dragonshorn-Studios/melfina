@@ -3,6 +3,7 @@
 use App\Mcp\PluginRepo;
 use App\Models\Agent;
 use App\Models\User;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\File;
 use Illuminate\Support\Str;
 use Symfony\Component\Process\Process;
@@ -666,6 +667,77 @@ it('fails a personal-key call whose `name` argument is a different agent', funct
     ], ['Authorization' => 'Bearer melf_testkey'])->assertOk();
 });
 
+it('accepts a dedicated-key name claim that folds to the authenticated agent', function (string $persona) {
+    $this->agent->update(['name' => 'Miyu']);
+
+    ($this->mcp)('tools/call', [
+        'name' => 'read_persona',
+        'arguments' => ['name' => $persona],
+    ])->assertOk();
+
+    ($this->mcp)('tools/call', [
+        'name' => 'read_instructions',
+        'arguments' => ['name' => $persona],
+    ])->assertOk();
+})->with([
+    'lowercase' => ['miyu'],
+    'display case' => ['Miyu'],
+    'trimmed uppercase' => [' MIYU '],
+    'fullwidth M' => ["\u{FF2D}iyu"],
+]);
+
+it('accepts a dedicated-key name claim that is the agent\'s own melf_ key', function () {
+    Agent::factory()->withKey('melf_otherkey')->create(['name' => 'otherbot']);
+
+    ($this->mcp)('tools/call', [
+        'name' => 'read_persona',
+        'arguments' => ['name' => 'melf_testkey'],
+    ])->assertOk();
+
+    ($this->mcp)('tools/call', [
+        'name' => 'read_persona',
+        'arguments' => ['name' => 'melf_otherkey'],
+    ])->assertUnauthorized();
+});
+
+it('resolves a fleet-key persona on the folded claim, not exact display case', function () {
+    $this->agent->update(['name' => 'Miyu']);
+
+    ($this->mcp)('tools/call', [
+        'name' => 'read_persona',
+        'arguments' => ['name' => 'miyu'],
+    ], $this->fleetKey)->assertOk();
+});
+
+it('lets a dedicated key with a suffixed name_key claim its exact display name', function () {
+    $this->agent->update(['name' => 'Miyu']);
+    $dup = Agent::factory()->withKey('melf_dupkey')->create(['name' => 'other']);
+
+    DB::table('agents')->where('id', $dup->id)->update([
+        'name' => 'miyu',
+        'name_key' => 'miyu-'.$dup->id,
+    ]);
+
+    ($this->mcp)('tools/call', [
+        'name' => 'read_persona',
+        'arguments' => ['name' => 'miyu'],
+    ], 'melf_dupkey')->assertOk();
+
+    ($this->mcp)('tools/call', [
+        'name' => 'read_persona',
+        'arguments' => ['name' => 'miyu'],
+    ])->assertOk();
+
+    // Fleet lookup uses the unique claim — `miyu` is Miyu, not the twin.
+    ($this->mcp)('tools/call', [
+        'name' => 'write_file',
+        'arguments' => ['name' => 'miyu', 'path' => 'who.txt', 'content' => 'canonical'],
+    ], $this->fleetKey)->assertOk();
+
+    expect($this->agent->files()->where('path', 'who.txt')->exists())->toBeTrue()
+        ->and($dup->fresh()->files()->where('path', 'who.txt')->exists())->toBeFalse();
+});
+
 it('advertises the name argument in every tool schema', function () {
     $names = ($this->mcp)('tools/list', [], 'melf_testkey')
         ->assertOk()
@@ -677,6 +749,10 @@ it('advertises the name argument in every tool schema', function () {
     foreach ($names as $tool => $def) {
         expect($def['inputSchema']['properties'] ?? [])->toHaveKey('name');
     }
+
+    expect($names['read_persona']['inputSchema']['properties']['name']['description'] ?? '')
+        ->toContain('case-insensitive')
+        ->toContain('Miyu');
 });
 
 it('downloads the credential-free fleet package as a zip', function () {
